@@ -35,7 +35,7 @@ The full license text is provided in:
 ## Npgsql
 
 - Component: `Npgsql`
-- Version: `10.0.3`
+- Version: `11.0.0`
 - Project: [https://www.npgsql.org/](https://www.npgsql.org/)
 - Package reference: [https://www.nuget.org/packages/Npgsql](https://www.nuget.org/packages/Npgsql)
 - License: `PostgreSQL License`
@@ -45,11 +45,12 @@ The full license text is provided in:
 The full license text is provided in:
 
 - [third_party_licenses/PostgreSQL-License.txt](third_party_licenses/PostgreSQL-License.txt)
+- Exact-version source: [Npgsql license](https://github.com/npgsql/npgsql/blob/4d174200ed48e3e3ab16419dbf84dd655da59de6/LICENSE)
 
 ## MySqlConnector
 
 - Component: `MySqlConnector`
-- Version: `2.6.2`
+- Version: `3.0.0`
 - Project: [https://mysqlconnector.net/](https://mysqlconnector.net/)
 - Package reference: [https://www.nuget.org/packages/MySqlConnector](https://www.nuget.org/packages/MySqlConnector)
 - License: `MIT`
@@ -90,7 +91,7 @@ The full license text is provided in:
 ## SkiaSharp
 
 - Component: `SkiaSharp`
-- Version: `4.156.0-preview.1.26512.10`
+- Version: `4.157.0`
 - Project: [https://www.nuget.org/packages/SkiaSharp](https://www.nuget.org/packages/SkiaSharp)
 - License: `MIT`
 - Used by: `OPNX.Lib.Media`
@@ -161,8 +162,8 @@ The full license text is provided in:
 ## SkiaSharp Native Assets
 
 - Components:
-  - `SkiaSharp.NativeAssets.Win32` (`4.156.0-preview.1.26512.10`)
-  - `SkiaSharp.NativeAssets.macOS` (`4.156.0-preview.1.26512.10`)
+  - `SkiaSharp.NativeAssets.Win32` (`4.157.0`)
+  - `SkiaSharp.NativeAssets.macOS` (`4.157.0`)
 - License: `MIT`
 - Usage: native asset packages referenced transitively by `SkiaSharp`
 

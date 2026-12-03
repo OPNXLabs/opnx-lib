@@ -59,8 +59,14 @@ public sealed class QueryGroup<T> where T : IDatabaseEntity
     {
         ArgumentNullException.ThrowIfNull(expression);
         Expression body = expression.Body is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } unary ? unary.Operand : expression.Body;
-        if (body is MemberExpression { Member: PropertyInfo property } && property.DeclaringType?.IsAssignableFrom(typeof(T)) == true && property.CanRead && property.IsDefined(typeof(EntityColumnAttribute), true))
-            return property;
+        if (body is MemberExpression { Member: PropertyInfo property, Expression: ParameterExpression parameter } &&
+            parameter == expression.Parameters[0] && property.DeclaringType?.IsAssignableFrom(typeof(T)) == true)
+        {
+            // A virtual member expression can name the unmapped base property; use the entity's actual override.
+            var mappedProperty = typeof(T).GetProperty(property.Name, BindingFlags.Public | BindingFlags.Instance);
+            if (mappedProperty?.CanRead == true && mappedProperty.IsDefined(typeof(EntityColumnAttribute), true))
+                return mappedProperty;
+        }
         throw new ArgumentException("The expression must select a directly mapped entity property.", nameof(expression));
     }
 }

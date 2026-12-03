@@ -112,7 +112,7 @@ namespace OPNX.Lib.Data.ORM.Services
                 }
 
                 using NpgsqlDataReader reader = sqlCmd.ExecuteReader();
-                result = new DataTable();
+                result = CreateDataTableSchema(reader);
                 result.Load(reader);
             }
             catch (Exception ex)

@@ -190,6 +190,8 @@ Auditing and soft deletion are optional contracts rather than requirements on ev
 
 `SelectQuery<T>` builds conditions, ranges, sets, ordering, and pages without scattering handwritten SQL through application code.
 
+Directly mapped entity properties are supported in ordinary and grouped predicates. PostgreSQL timestamp-with-time-zone results retain UTC semantics in synchronous and asynchronous reads; duplicate result column names are assigned unique names.
+
 ```csharp
 SelectQuery<UserLog> query = SelectQuery<UserLog>.Create()
     .WhereBetween(log => log.EventTimeUtc, fromTimeUtc, toTimeUtc)
@@ -220,9 +222,9 @@ After a successful database operation, the configured `EntityStore` synchronizes
 
 EntityStore maintains one authoritative instance per entity type and key. Use that instance for reads and UI binding. Submit inserts with a new entity that is not attached to an EntityStore, and submit updates with a new entity or an editing copy created by `Clone()`. To persist an aggregate, populate the required child collections and submit the parent once; do not add the children to EntityStore first. The database service cascade assigns foreign keys and persists each row in order.
 
-`EntityChanged` does not expose the tracked entity or a clone of its object graph. It publishes an immutable row change containing the entity type, key, operation, original and current values, and changed property names. Consumers that need the current entity look it up by type and key. Remote consumers can apply only `CurrentValues` to their existing authoritative instance, preserving object identity and bindings while reducing clone, graph-serialization, and transport costs.
+`EntityChanged` provides the entity type, key, operation, original/current values and changed property names. Consumers that need the current object look it up in EntityStore, as shown below.
 
-When an update changes a foreign key, EntityStore compares the FK values before and after applying the update and invalidates only the inverse collection caches for the changed old and new relationships. Moving a user between groups therefore reloads both groups' member collections, while an ordinary property update leaves relationship caches untouched. This is an in-memory navigation-consistency operation; it does not invoke a cascade or mutate additional database rows.
+Related navigation properties are refreshed after foreign-key changes. This does not modify additional database rows.
 
 ```csharp
 databaseService.EntityChanged += (_, change) =>
@@ -234,7 +236,7 @@ databaseService.EntityChanged += (_, change) =>
 };
 ```
 
-If EntityStore synchronization fails after the database operation succeeds, the database result cannot be rolled back and `EntityStoreSynchronizationFailed` is raised. A queued Store failure after commit is also recorded as a critical log, and no automatic recovery is performed. A long-running service may subscribe to schedule a complete EntityStore reload or service recovery. A reconnecting client should use a complete reload to recover any real-time changes it missed while disconnected.
+`EntityStoreSynchronizationFailed` is raised when store synchronization fails after a successful database write. Applications must handle reload or recovery; reconnecting clients can reload changes missed while disconnected.
 
 ```csharp
 await databaseService.ExecuteInTransactionAsync(async (service, cancellationToken) =>
@@ -279,7 +281,7 @@ OPNX.Lib.Data is not intended to reproduce the complete surface area of EF Core.
 
 `OPNX.Lib.SystemMonitoring` periodically collects CPU, memory, process, network-interface, disk-volume, and platform-specific GPU data. It separates point-in-time `SystemResourceSnapshot` data from operational `SystemResourceState<TKey>`, while `SystemResourceStore<TKey>` shares the latest state for multiple servers or devices by key. Windows and Linux providers are available; individual metrics depend on platform support.
 
-On Windows, GPU utilization is collected from GPU Engine performance counters. Process usage is summed per physical engine, and the busiest engine determines GPU utilization. Counter instances are refreshed as processes start and stop, and software adapters such as Microsoft Basic Render Driver are excluded from the GPU list. Available metrics depend on the operating system and driver.
+GPU metric availability depends on operating-system and driver support.
 
 ## Design Direction
 

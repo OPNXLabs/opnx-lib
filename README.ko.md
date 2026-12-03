@@ -190,6 +190,8 @@ ONVIF는 ONVIF, Inc.의 상표입니다. 이 프로젝트는 ONVIF와 제휴하�
 
 `SelectQuery<T>`는 문자열 SQL을 애플리케이션에 흩뿌리지 않고 조건, 범위, 집합, 정렬 및 페이지를 타입으로 구성합니다.
 
+일반·그룹 조건에 직접 매핑된 엔티티 속성을 사용할 수 있습니다. PostgreSQL 시간대 포함 컬럼은 동기·비동기 조회에서 UTC 시각을 유지하며, 결과의 중복 컬럼명은 고유한 이름으로 구분합니다.
+
 ```csharp
 SelectQuery<UserLog> query = SelectQuery<UserLog>.Create()
     .WhereBetween(log => log.EventTimeUtc, fromTimeUtc, toTimeUtc)
@@ -220,9 +222,9 @@ Database 작업이 성공하면 설정된 `EntityStore`가 Insert, Update, Delet
 
 EntityStore는 Entity Type과 Key별로 하나의 원본 Instance를 유지합니다. 조회와 UI Binding에는 이 원본을 사용하고, 신규 저장은 `EntityStore`가 연결되지 않은 새 Entity로, 수정은 새 Entity 또는 `Clone()`으로 만든 편집본으로 요청합니다. Aggregate 저장은 필요한 Child Collection을 완성한 Parent를 한 번 전달하며, Child를 미리 EntityStore에 추가하지 않습니다. Database Service의 Cascade가 FK를 설정하고 각 Row를 순서대로 저장합니다.
 
-`EntityChanged`는 추적 중인 원본 Entity나 Entity Graph의 Clone을 노출하지 않습니다. 대신 Entity Type, Key, 변경 종류, 변경 전후 값과 변경된 Property 이름으로 구성된 불변 Row Change를 제공합니다. 소비자는 현재 Entity가 필요할 때 Type과 Key로 EntityStore에서 조회하고, 원격 변경은 기존 원본 Instance에 `CurrentValues`만 적용할 수 있습니다. 이 방식은 객체 Identity와 Binding을 유지하면서 Clone, Graph 직렬화 및 통신 비용을 줄입니다.
+`EntityChanged`는 엔티티 종류·키·변경 종류·변경 전후 값·변경된 속성 이름을 제공합니다. 현재 객체가 필요한 소비자는 아래 예시처럼 EntityStore에서 조회합니다.
 
-Update에서 Foreign Key가 바뀌면 EntityStore는 적용 전후의 FK를 비교해 실제로 변경된 이전·신규 관계의 역방향 Collection Cache만 무효화합니다. 예를 들어 사용자의 Group ID가 변경되면 양쪽 Group의 Members Collection이 다시 조회되며, 일반 Property Update에서는 관계 Cache를 건드리지 않습니다. 이 처리는 Cascade나 Database Row를 추가로 변경하지 않고 메모리 탐색 속성의 일관성만 유지합니다.
+외래 키 변경 후에는 연결된 엔티티의 탐색 속성도 갱신됩니다. 이 동작은 추가 데이터베이스 행을 수정하지 않습니다.
 
 ```csharp
 databaseService.EntityChanged += (_, change) =>
@@ -234,7 +236,7 @@ databaseService.EntityChanged += (_, change) =>
 };
 ```
 
-Database 작업 성공 이후 EntityStore 반영이 실패하면 Database 결과는 되돌릴 수 없으므로 `EntityStoreSynchronizationFailed`가 발생합니다. Commit 후 대기 중이던 Store 반영 실패는 Critical Log로도 기록하며 자동 복구는 수행하지 않습니다. 장기 실행 서비스는 필요에 따라 이 이벤트를 구독해 전체 EntityStore 재조회 또는 서비스 복구를 예약할 수 있습니다. 재접속한 Client는 전체 조회로 누락된 실시간 변경을 복구하는 것을 기본 정책으로 권장합니다.
+DB 저장 성공 후 EntityStore 동기화에 실패하면 `EntityStoreSynchronizationFailed`가 발생합니다. 애플리케이션에서 재조회·복구를 처리해야 하며, 재접속한 클라이언트는 연결 중 놓친 변경을 재조회할 수 있습니다.
 
 ```csharp
 await databaseService.ExecuteInTransactionAsync(async (service, cancellationToken) =>
@@ -279,7 +281,7 @@ OPNX.Lib.Data는 EF Core 전체를 대체하기보다 상태 기반 서비스에
 
 `OPNX.Lib.SystemMonitoring`은 Platform Provider를 통해 CPU, 메모리, Process, 네트워크 Interface, 디스크 Volume 및 플랫폼별 GPU 자원을 주기적으로 수집합니다. 수집 시점의 `SystemResourceSnapshot`과 운영 상태인 `SystemResourceState<TKey>`를 분리하고, `SystemResourceStore<TKey>`를 통해 여러 서버·장치의 최신 상태를 Key 기준으로 공유할 수 있습니다. Windows와 Linux Provider가 있으며 세부 Metric 지원 범위는 플랫폼에 따라 다릅니다.
 
-Windows GPU 사용률은 GPU Engine 성능 카운터에서 수집합니다. 같은 물리 엔진의 프로세스 사용률을 합산하고 가장 바쁜 엔진을 GPU 사용률로 반영합니다. 프로세스 시작·종료에 따라 카운터 목록을 갱신하며 Microsoft Basic Render Driver 같은 소프트웨어 어댑터는 GPU 목록에서 제외합니다. 사용 가능한 Metric은 운영체제와 Driver에 따라 다릅니다.
+GPU 지표의 제공 여부는 운영체제와 드라이버에 따라 달라집니다.
 
 ## 설계 방향
 

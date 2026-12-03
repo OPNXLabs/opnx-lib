@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OPNX.Lib.Common.LifeCycle;
 using OPNX.Lib.Common.Network;
@@ -1211,11 +1211,33 @@ namespace OPNX.Lib.Data.ORM.Services
 
         protected abstract DbConnection CreateConnection(string connectionString);
 
-        protected static async Task<DataTable> ReadDataTableAsync(DbDataReader reader, CancellationToken cancellationToken)
+        protected static DataTable CreateDataTableSchema(DbDataReader reader)
         {
             DataTable table = new();
+            string[] columnNames = [.. Enumerable.Range(0, reader.FieldCount).Select(reader.GetName)];
+            var reservedNames = columnNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int index = 0; index < reader.FieldCount; index++)
-                table.Columns.Add(reader.GetName(index), reader.GetFieldType(index));
+            {
+                string name = columnNames[index];
+                if (string.IsNullOrEmpty(name) || !usedNames.Add(name))
+                {
+                    string prefix = string.IsNullOrEmpty(name) ? "Column" : name;
+                    int suffix = 1;
+                    // Reserve original names too: ID, ID, ID1 must become ID, ID2, ID1.
+                    do { name = prefix + suffix++; }
+                    while (reservedNames.Contains(name) || !usedNames.Add(name));
+                }
+                var column = table.Columns.Add(name, reader.GetFieldType(index));
+                if (column.DataType == typeof(DateTime) && reader.GetDataTypeName(index) is "timestamp with time zone" or "timestamptz")
+                    column.DateTimeMode = DataSetDateTime.Utc;
+            }
+            return table;
+        }
+
+        protected static async Task<DataTable> ReadDataTableAsync(DbDataReader reader, CancellationToken cancellationToken)
+        {
+            DataTable table = CreateDataTableSchema(reader);
 
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {

@@ -5,7 +5,7 @@ namespace OPNX.Lib.Streaming.RTSP
     public class RtpTcpTransport : IRtpTransport
     {
         private bool disposedValue;
-        private readonly RTSPListener rtspListener;
+        private readonly RtspListener rtspListener;
 
         public event EventHandler<RtspDataEventArgs>? DataReceived;
         public event EventHandler<RtspDataEventArgs>? ControlReceived;
@@ -18,7 +18,7 @@ namespace OPNX.Lib.Streaming.RTSP
         /// </summary>
         public PortCouple Channels => new(DataChannel, ControlChannel);
 
-        public RtpTcpTransport(RTSPListener rtspListener)
+        public RtpTcpTransport(RtspListener rtspListener)
         {
             this.rtspListener = rtspListener;
         }
@@ -59,7 +59,7 @@ namespace OPNX.Lib.Streaming.RTSP
         {
             rtspListener.DataReceived -= RtspListenerDataReceived;
         }
-        private void RtspListenerDataReceived(object? sender, RTSPChunkEventArgs e)
+        private void RtspListenerDataReceived(object? sender, RtspChunkEventArgs e)
         {
             if (e.Message is not RtspData dataMessage || dataMessage.Data.IsEmpty) return;
 

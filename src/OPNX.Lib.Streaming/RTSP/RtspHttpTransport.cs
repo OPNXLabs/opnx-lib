@@ -1,4 +1,5 @@
 ﻿using OPNX.Lib.Streaming.RTSP.Messages;
+using OPNX.Lib.Streaming.RTSP.Utils;
 using System.Buffers;
 using System.Buffers.Text;
 using System.Collections.Specialized;
@@ -10,17 +11,18 @@ using System.Text;
 
 namespace OPNX.Lib.Streaming.RTSP
 {
-    public class RTSPHttpTransport : IRtspTransport, IDisposable
+    public class RtspHttpTransport : IRtspTransport, IDisposable
     {
         private const int MaxResponseHeadersSize = 8 * 1024;
         private static readonly byte[] DoubleCrlfBytes = Encoding.UTF8.GetBytes("\r\n\r\n");
 
-        private class HttpTransportStream(RTSPHttpTransport parent) : Stream
+        private class HttpTransportStream(RtspHttpTransport parent) : Stream
         {
-            private readonly Stream _inStream = parent._dataClient!.GetStream();
+            private readonly Stream _inStream = parent.OpenStream(parent._dataClient!);
             private readonly string _sessionCookie = Guid.NewGuid().ToString("N")[..10];
-            private readonly RTSPHttpTransport _parent = parent;
+            private readonly RtspHttpTransport _parent = parent;
             private TcpClient? _outClient;
+            private Stream? _outStream;
             private readonly MemoryStream _sendBuffer = new();
 
             internal bool Open()
@@ -102,20 +104,21 @@ namespace OPNX.Lib.Streaming.RTSP
                 Base64.EncodeToUtf8InPlace(basse64Buffer, commandLength, out int byteWritten);
                 var base64CommandBytes = basse64Buffer.AsSpan(0, byteWritten);
 
-                if (_outClient?.Connected != true)
+                if (_outClient?.Connected != true || _outStream is null)
                 {
+                    _outStream?.Dispose();
                     _outClient?.Dispose();
-                    _outClient = new TcpClient();
-                    _outClient.Connect(_parent._uri.Host, _parent._uri.Port);
+                    _outClient = _parent.CreateClient();
+                    _outStream = _parent.OpenStream(_outClient);
 
                     string request = _parent.ComposePostRequest(_sessionCookie, base64CommandBytes);
                     byte[] requestBytes = Encoding.ASCII.GetBytes(request);
 
-                    _outClient.GetStream().Write(requestBytes);
-                    _outClient.GetStream().Write(base64CommandBytes);
+                    _outStream.Write(requestBytes);
                 }
 
-                _outClient.GetStream().Write(base64CommandBytes);
+                _outStream.Write(base64CommandBytes);
+                _outStream.Flush();
                 ArrayPool<byte>.Shared.Return(basse64Buffer);
 
                 _sendBuffer.SetLength(0);
@@ -162,6 +165,7 @@ namespace OPNX.Lib.Streaming.RTSP
                 if (disposing)
                 {
                     _inStream.Dispose();
+                    _outStream?.Dispose();
                     _outClient?.Dispose();
                     _sendBuffer.Dispose();
                 }
@@ -177,9 +181,9 @@ namespace OPNX.Lib.Streaming.RTSP
         private HttpTransportStream? _stream;
         private Authentication? _authentication;
         private uint _commandCounter;
-        private bool disposedValue;
+        private bool _disposedValue;
 
-        public RTSPHttpTransport(Uri uri, NetworkCredential credentials)
+        public RtspHttpTransport(Uri uri, NetworkCredential credentials)
         {
             _credentials = credentials;
             _uri = uri;
@@ -191,27 +195,6 @@ namespace OPNX.Lib.Streaming.RTSP
             }
             LocalEndPoint = _dataClient.Client.LocalEndPoint as IPEndPoint ?? throw new InvalidOperationException("The local endpoint can not be determined.");
             RemoteEndPoint = _dataClient.Client.RemoteEndPoint as IPEndPoint ?? throw new InvalidOperationException("The remote endpoint can not be determined.");
-        }
-
-        public static RTSPHttpTransport Create(Uri uri, NetworkCredential credentials)
-        {
-            ArgumentNullException.ThrowIfNull(uri);
-
-            ArgumentNullException.ThrowIfNull(credentials);
-
-            try
-            {
-                return new RTSPHttpTransport(uri, credentials);
-            }
-            catch (Exception ex)
-            {
-                throw new InvalidOperationException("Failed to create RTSPHttpTransport.", ex);
-            }
-        }
-
-        public static Task<RTSPHttpTransport> CreateAsync(Uri uri, NetworkCredential credentials)
-        {
-            return Task.Run(() => Create(uri, credentials));
         }
 
         public Uri Uri => _uri;
@@ -243,24 +226,32 @@ namespace OPNX.Lib.Streaming.RTSP
             int retry = 0;
             do
             {
-                // retry if need authentication
-                _dataClient = new TcpClient();
-                _dataClient.Connect(_uri.Host, _uri.Port);
+                // retry if authentication is needed
+                _dataClient = CreateClient();
                 _stream = new HttpTransportStream(this);
                 retry++;
-            }
-            while (!_stream.Open() && retry < 2);
+            } while (!_stream.Open() && retry < 2);
         }
+
+        private TcpClient CreateClient() => new(_uri.DnsSafeHost, _uri.Port);
+
+        /// <summary>
+        /// Gets the stream of one of the two connections of the tunnel, before any HTTP is written on it.
+        /// </summary>
+        /// <param name="client">The TCP connection.</param>
+        /// <returns>The stream the HTTP requests and responses go over.</returns>
+        protected virtual Stream OpenStream(TcpClient client) => client.GetStream();
 
         protected virtual void Dispose(bool disposing)
         {
-            if (!disposedValue)
+            if (!_disposedValue)
             {
                 if (disposing)
                 {
                     Close();
                 }
-                disposedValue = true;
+
+                _disposedValue = true;
             }
         }
 
@@ -278,7 +269,7 @@ namespace OPNX.Lib.Streaming.RTSP
             }
 
             // check to change GetResponse body to span
-            string headerValue = _authentication.GetResponse(counter, _uri.PathAndQuery, method, requestBytes);
+            string headerValue = _authentication.GetResponse(counter, _uri.PathAndQuery, method, requestBytes.ToArray());
             return $"Authorization: {headerValue}\r\n";
         }
 
@@ -287,10 +278,14 @@ namespace OPNX.Lib.Streaming.RTSP
             string authorizationHeader = GetAuthorizationHeader(NextCommandIndex(), "GET", []);
 
             StringBuilder sb = new();
-            sb.AppendLine($"GET {_uri.PathAndQuery} HTTP/1.0");
-            sb.AppendLine($"x-sessioncookie: {sessionCookie}");
-            if (!string.IsNullOrEmpty(authorizationHeader)) { sb.AppendLine(authorizationHeader); }
-            sb.AppendLine();
+            sb.AppendHttpLine($"GET {_uri.PathAndQuery} HTTP/1.0");
+            sb.AppendHttpLine($"x-sessioncookie: {sessionCookie}");
+            if (!string.IsNullOrEmpty(authorizationHeader))
+            {
+                sb.AppendHttpLine(authorizationHeader);
+            }
+
+            sb.AppendHttpLine();
             return sb.ToString();
         }
 
@@ -299,12 +294,16 @@ namespace OPNX.Lib.Streaming.RTSP
             string authorizationHeader = GetAuthorizationHeader(NextCommandIndex(), "POST", commandBytes);
 
             StringBuilder sb = new();
-            sb.AppendLine($"POST {_uri.PathAndQuery} HTTP/1.0");
-            sb.AppendLine($"x-sessioncookie: {sessionCookie}");
-            sb.AppendLine("Content-Type: application/x-rtsp-tunnelled");
-            sb.AppendLine("Content-Length: 32767");
-            if (!string.IsNullOrEmpty(authorizationHeader)) { sb.AppendLine(authorizationHeader); }
-            sb.AppendLine();
+            sb.AppendHttpLine($"POST {_uri.PathAndQuery} HTTP/1.0");
+            sb.AppendHttpLine($"x-sessioncookie: {sessionCookie}");
+            sb.AppendHttpLine("Content-Type: application/x-rtsp-tunnelled");
+            sb.AppendHttpLine("Content-Length: 32767");
+            if (!string.IsNullOrEmpty(authorizationHeader))
+            {
+                sb.AppendHttpLine(authorizationHeader);
+            }
+
+            sb.AppendHttpLine();
             return sb.ToString();
         }
     }

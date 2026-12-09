@@ -1,4 +1,4 @@
-﻿namespace OPNX.Lib.Streaming.RTSP.RTP
+namespace OPNX.Lib.Streaming.RTSP.RTP
 {
     /// <summary>
     /// Contains the default quantizers and huffman tables for JPEG extract from the RFC 2435
@@ -97,11 +97,4 @@
         public static readonly HuffmanTable ChmDcTable = new(ChmDcCodelens, ChmDcSymbols, 1, 0);
         public static readonly HuffmanTable ChmAcTable = new(ChmAcCodelens, ChmAcSymbols, 1, 1);
     }
-
-
-    public record struct HuffmanTable(
-        byte[] Codelens,
-        byte[] Symbols,
-        byte Number,
-        byte Class);
 }

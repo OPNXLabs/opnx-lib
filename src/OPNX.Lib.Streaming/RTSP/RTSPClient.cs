@@ -46,7 +46,7 @@ namespace OPNX.Lib.Streaming.RTSP
 
         private IRtspTransport? _rtspSocket = null; // RTSP connection
         private volatile RTSP_STATUS rtspSocketStatus = RTSP_STATUS.WaitingToConnect;
-        private RTSPListener? _rtspClient = null;   // this wraps around a the RTSP tcp_socket stream
+        private RtspListener? _rtspClient = null;   // this wraps around a the RTSP tcp_socket stream
         private RTP_TRANSPORT _rtpTransport = RTP_TRANSPORT.UDP; // Mode, either RTP over UDP or RTP over TCP using the RTSP socket
 
         private IRtpTransport? videoRtpTransport;
@@ -638,8 +638,8 @@ namespace OPNX.Lib.Streaming.RTSP
                 _rtspSocket = RtspUtils.CreateRtspTransportFromUrl(_uri, _credentials, userCertificateSelectionCallback);
 
                 //_rtspSocket = _uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.InvariantCultureIgnoreCase)
-                //    ? await RTSPHttpTransport.CreateAsync(_uri, _credentials)
-                //    : await RTSPTcpTransport.CreateAsync(_uri);
+                //    ? await RtspHttpTransport.CreateAsync(_uri, _credentials)
+                //    : await RtspTcpTransport.CreateAsync(_uri);
             }
             catch
             {
@@ -669,7 +669,7 @@ namespace OPNX.Lib.Streaming.RTSP
                 _rtspClient = null;
             }
 
-            _rtspClient = new RTSPListener(_rtspSocket)
+            _rtspClient = new RtspListener(_rtspSocket)
             {
                 AutoReconnect = false
             };
@@ -1150,7 +1150,7 @@ namespace OPNX.Lib.Streaming.RTSP
         //    }
         //}
 
-        //public void Rtp_DataReceived(object sender, OPNX.Lib.Streaming.RTSP.RTSPChunkEventArgs e)
+        //public void Rtp_DataReceived(object sender, OPNX.Lib.Streaming.RTSP.RtspChunkEventArgs e)
         //{
         //    RtspData rtspData = e.Message as RtspData; 
 
@@ -1989,7 +1989,7 @@ namespace OPNX.Lib.Streaming.RTSP
         //}
 
         // RTSP Messages are OPTIONS, DESCRIBE, SETUP, PLAY etc
-        private void Rtsp_MessageReceived(object? sender, RTSPChunkEventArgs e)
+        private void Rtsp_MessageReceived(object? sender, RtspChunkEventArgs e)
         {
             if (e.Message is not RtspResponse message)
                 return;
@@ -2538,7 +2538,7 @@ namespace OPNX.Lib.Streaming.RTSP
 
         //private void RTSP_SocketException_Raised(object sender, RTSPSocketExceptionEventArgs e)
         //{
-        //    RTSPListener listener = sender as RTSPListener;
+        //    RtspListener listener = sender as RtspListener;
         //    SocketException ex = e.Ex;
 
         //    HandleClientSocketException(ex, listener);
@@ -2549,7 +2549,7 @@ namespace OPNX.Lib.Streaming.RTSP
         //    Stop(RTSPClientStopReason.CONNECTION_LOST);
         //}
 
-        //internal void HandleClientSocketException(SocketException se, RTSPListener listener)
+        //internal void HandleClientSocketException(SocketException se, RtspListener listener)
         //{
         //    if (se == null) return;
 

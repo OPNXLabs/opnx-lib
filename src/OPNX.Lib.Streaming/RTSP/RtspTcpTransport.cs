@@ -7,10 +7,8 @@ namespace OPNX.Lib.Streaming.RTSP
     /// <summary>
     /// TCP Connection for Rtsp
     /// </summary>
-    public class RTSPTcpTransport : IRtspTransport
+    public class RtspTcpTransport : IRtspTransport
     {
-        private readonly IPEndPoint _currentEndPoint;
-        private readonly IPEndPoint _localEndPoint;
         private TcpClient? _rtspServerClient;
         private uint _commandCounter;
 
@@ -18,14 +16,14 @@ namespace OPNX.Lib.Streaming.RTSP
         /// Initializes a new instance of the <see cref="RtspTcpTransport"/> class.
         /// </summary>
         /// <param name="tcpConnection">The underlying TCP connection.</param>
-        public RTSPTcpTransport(TcpClient tcpConnection)
+        public RtspTcpTransport(TcpClient tcpConnection)
         {
             ArgumentNullException.ThrowIfNull(tcpConnection);
 
             Contract.EndContractBlock();
 
-            _currentEndPoint = tcpConnection.Client.RemoteEndPoint as IPEndPoint ?? throw new InvalidOperationException("The local endpoint can not be determined.");
-            _localEndPoint = tcpConnection.Client.LocalEndPoint as IPEndPoint ?? throw new InvalidOperationException("The remote endpoint can not be determined.");
+            RemoteEndPoint = tcpConnection.Client.RemoteEndPoint as IPEndPoint ?? throw new InvalidOperationException("The local endpoint can not be determined.");
+            LocalEndPoint = tcpConnection.Client.LocalEndPoint as IPEndPoint ?? throw new InvalidOperationException("The remote endpoint can not be determined.");
             _rtspServerClient = tcpConnection;
         }
 
@@ -34,12 +32,12 @@ namespace OPNX.Lib.Streaming.RTSP
         /// </summary>
         /// <param name="aHost">A host.</param>
         /// <param name="aPortNumber">A port number.</param>
-        public RTSPTcpTransport(Uri uri)
+        public RtspTcpTransport(Uri uri)
            : this(new TcpClient(uri.Host, uri.Port))
         {
         }
 
-        public static RTSPTcpTransport Create(Uri uri)
+        public static RtspTcpTransport Create(Uri uri)
         {
             ArgumentNullException.ThrowIfNull(uri);
 
@@ -47,7 +45,7 @@ namespace OPNX.Lib.Streaming.RTSP
             try
             {
                 tcpClient.Connect(uri.Host, uri.Port);
-                return new RTSPTcpTransport(tcpClient);
+                return new RtspTcpTransport(tcpClient);
             }
             catch
             {
@@ -56,7 +54,7 @@ namespace OPNX.Lib.Streaming.RTSP
             }
         }
 
-        public static async Task<RTSPTcpTransport> CreateAsync(Uri uri, CancellationToken cancellationToken = default)
+        public static async Task<RtspTcpTransport> CreateAsync(Uri uri, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(uri);
 
@@ -68,7 +66,7 @@ namespace OPNX.Lib.Streaming.RTSP
                 {
                     await tcpClient.ConnectAsync(uri.Host, uri.Port).ConfigureAwait(false);
                 }
-                return new RTSPTcpTransport(tcpClient);
+                return new RtspTcpTransport(tcpClient);
             }
             catch
             {
@@ -84,25 +82,19 @@ namespace OPNX.Lib.Streaming.RTSP
         /// </summary>
         /// <returns>A stream</returns>
         public virtual Stream GetStream() => _rtspServerClient?.GetStream()
-            ?? throw new ObjectDisposedException(nameof(RTSPTcpTransport));
-
-        /// <summary>
-        /// Gets the remote address.
-        /// </summary>
-        /// <value>The remote address.</value>
-        public string RemoteAddress => _currentEndPoint.ToString();
+            ?? throw new ObjectDisposedException(nameof(RtspTcpTransport));
 
         /// <summary>
         /// Gets the remote endpoint.
         /// </summary>
         /// <value>The remote endpoint.</value>
-        public IPEndPoint RemoteEndPoint => _currentEndPoint;
+        public IPEndPoint RemoteEndPoint { get; }
 
         /// <summary>
         /// Gets the local endpoint.
         /// </summary>
         /// <value>The local endpoint.</value>
-        public IPEndPoint LocalEndPoint => _localEndPoint;
+        public IPEndPoint LocalEndPoint { get; }
 
         public uint NextCommandIndex() => ++_commandCounter;
 
@@ -153,8 +145,22 @@ namespace OPNX.Lib.Streaming.RTSP
         {
             if (Connected)
                 return;
+
+
+#if NETSTANDARD2_0
+            // Special case for dtonet Framework.
+            // A dual mode socket reports an IPv4 server as an IPv4 address mapped into IPv6.
+            IPEndPoint remoteEndPoint = RemoteEndPoint.Address.IsIPv4MappedToIPv6
+                ? new IPEndPoint(RemoteEndPoint.Address.MapToIPv4(), RemoteEndPoint.Port)
+                : RemoteEndPoint;
+
+            // A TcpClient made without an address family is IPv4 only on .NET Framework.
+            _RtspServerClient = new TcpClient(remoteEndPoint.AddressFamily);
+            _RtspServerClient.Connect(remoteEndPoint);
+#else
             _rtspServerClient = new TcpClient();
-            _rtspServerClient.Connect(_currentEndPoint);
+            _rtspServerClient.Connect(RemoteEndPoint);
+#endif
         }
 
         #endregion

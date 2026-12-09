@@ -9,12 +9,12 @@ using System.Text;
 
 namespace OPNX.Lib.Streaming.RTSP
 {
-    public class RTSPHttpServerTransport : IRtspTransport, IDisposable
+    public class RtspHttpServerTransport(ILogger? logger = null) : IRtspTransport, IDisposable
     {
-        private class HttpTransportStream(RTSPHttpServerTransport parent, Stream getChannelStream) : Stream
+        private class HttpTransportStream(RtspHttpServerTransport parent, Stream getChannelStream) : Stream
         {
             private readonly Stream _outStream = getChannelStream;
-            private readonly RTSPHttpServerTransport _parent = parent;
+            private readonly RtspHttpServerTransport _parent = parent;
 
             public override bool CanRead => _outStream.CanRead;
 
@@ -35,6 +35,7 @@ namespace OPNX.Lib.Streaming.RTSP
 
             public override void Flush() => _outStream.Flush();
 
+#if NET8_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
             {
                 var reader = _parent._decodedDataPipe.Reader;
@@ -47,7 +48,11 @@ namespace OPNX.Lib.Streaming.RTSP
                 return buffer.Length;
             }
 
-            public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken = default)
+            // Remove a copy when possible
+            public override void Write(ReadOnlySpan<byte> buffer) => _outStream.Write(buffer);
+#endif
+
+            public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
             {
                 var reader = _parent._decodedDataPipe.Reader;
                 var result = await reader.ReadAtLeastAsync(count, cancellationToken).ConfigureAwait(false);
@@ -58,18 +63,15 @@ namespace OPNX.Lib.Streaming.RTSP
 
                 return count;
             }
-
             public override int Read(byte[] buffer, int offset, int count)
             {
                 return ReadAsync(buffer, offset, count, default).Result;
             }
 
             public override void Write(byte[] buffer, int offset, int count) => _outStream.Write(buffer, offset, count);
-
-            public override void Write(ReadOnlySpan<byte> buffer) => _outStream.Write(buffer);
         }
 
-        private readonly ILogger _logger;
+        private readonly ILogger _logger = logger ?? NullLogger.Instance;
         private TcpClient? _postChannelClient;
         private TcpClient? _getChannelClient;
         private Stream? _stream;
@@ -103,11 +105,6 @@ namespace OPNX.Lib.Streaming.RTSP
                 }
                 return !_getChannelClient.Connected;
             }
-        }
-
-        public RTSPHttpServerTransport(ILogger? logger = null)
-        {
-            _logger = logger ?? NullLogger.Instance;
         }
 
         public void Close()

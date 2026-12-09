@@ -4,13 +4,13 @@ using System.Text;
 
 namespace OPNX.Lib.Streaming.RTSP
 {
-    public class AuthenticationBasic(NetworkCredential? credentials, string realm) : Authentication(credentials)
+    public class AuthenticationBasic(NetworkCredential credentials, string realm) : Authentication(credentials)
     {
         public const string AUTHENTICATION_PREFIX = "Basic ";
 
         private readonly string _realm = realm ?? throw new ArgumentNullException(nameof(realm));
 
-        public override string GetResponse(uint nonceCounter, string uri, string method, ReadOnlySpan<byte> entityBodyBytes)
+        public override string GetResponse(uint nonceCounter, string uri, string method, byte[] entityBodyBytes)
         {
             string usernamePasswordHash = $"{Credentials.UserName}:{Credentials.Password}";
             return AUTHENTICATION_PREFIX + Convert.ToBase64String(Encoding.UTF8.GetBytes(usernamePasswordHash));

@@ -367,7 +367,7 @@ namespace OPNX.Lib.Streaming.RTSP
                         // Wait for an incoming TCP Connection
                         IRtspTransport rtsp_socket = await _RtspServerListener.AcceptAsync(cancellationToken);
 
-                        var newListener = new RTSPListener(rtsp_socket);
+                        var newListener = new RtspListener(rtsp_socket);
                         newListener.MessageReceived += RTSPMessageReceived;
                         newListener.Closed += Listener_Closed;
 
@@ -399,10 +399,10 @@ namespace OPNX.Lib.Streaming.RTSP
         }
 
         // Process each RTSP message that is received
-        private void RTSPMessageReceived(object? sender, RTSPChunkEventArgs e)
+        private void RTSPMessageReceived(object? sender, RtspChunkEventArgs e)
         {
             // Cast the 'sender' and 'e' into the RTSP Listener (the Socket) and the RTSP Message
-            RTSPListener listener = sender as RTSPListener ?? throw new ArgumentException("Invalid sender", nameof(sender));
+            RtspListener listener = sender as RtspListener ?? throw new ArgumentException("Invalid sender", nameof(sender));
 
             if (e.Message is not RtspRequest message)
             {
@@ -515,7 +515,7 @@ namespace OPNX.Lib.Streaming.RTSP
             }
         }
 
-        private void HandleSetup(RTSPListener listener, RtspRequestSetup setupMessage)
+        private void HandleSetup(RtspListener listener, RtspRequestSetup setupMessage)
         {
             // Check the RTSP transport
             // If it is UDP or Multicast, create the sockets
@@ -641,7 +641,7 @@ namespace OPNX.Lib.Streaming.RTSP
             }
         }
 
-        private void HandleDescribe(RTSPListener listener, RtspRequest message)
+        private void HandleDescribe(RtspListener listener, RtspRequest message)
         {
             if (!dicRTSPConnection.TryGetValue(listener.ConnectionID, out var rtspConnection))
                 return;
@@ -1161,7 +1161,7 @@ namespace OPNX.Lib.Streaming.RTSP
 
         private void Listener_Closed(object? sender, EventArgs e)
         {
-            if (sender is RTSPListener listener)
+            if (sender is RtspListener listener)
                 RemoveSession(listener.ConnectionID);
         }
 
@@ -1233,7 +1233,7 @@ namespace OPNX.Lib.Streaming.RTSP
                 ConnectionID = Guid.NewGuid();
             }
             // The RTSP client connection
-            public required RTSPListener Listener { get; init; }
+            public required RtspListener Listener { get; init; }
             // set to true when Session is in Play mode
             public bool play;
 

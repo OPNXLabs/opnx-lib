@@ -16,7 +16,7 @@ namespace OPNX.Lib.Streaming.RTSP
     /// <summary>
     /// Rtsp lister
     /// </summary>
-    public class RTSPListener : IDisposable
+    public class RtspListener : IDisposable
     {
         private const int DefaultReadTimeoutMilliseconds = 5000;   // 5초
         private const int DefaultWriteTimeoutMilliseconds = 3000;  // 3초
@@ -40,9 +40,21 @@ namespace OPNX.Lib.Streaming.RTSP
         }
 
         private readonly ILogger _logger;
-        private readonly MemoryPool<byte> _memoryPool;
+        private readonly MemoryPool<byte>? _memoryPool;
         private readonly IRtspTransport _transport;
         private readonly SentMessageList _sentMessage = new();
+
+        // the arguments of data, filled again for each packet: valid only during the call
+        private RtspChunkEventArgs? _dataEventArgs;
+        private RtspData? _reusedData;
+        private byte[] _reusedBuffer = [];
+
+        /// <summary>
+        /// Of true, the data messages one of this listener, filled again for each packet of a buffer of its own: valid
+        /// only during <see cref="DataReceived"/>, a handler keeping one to copy it. Of false (the default), a message
+        /// of its own of each packet.
+        /// </summary>
+        public bool ReuseDataMessages { get; set; }
 
         private CancellationTokenSource? _cancelationTokenSource;
         private Task? _mainTask;
@@ -57,18 +69,18 @@ namespace OPNX.Lib.Streaming.RTSP
         /// </summary>
         /// <param name="connection">The connection.</param>
         /// <param name="logger">Logger</param>
-        //public RTSPListener(
+        //public RtspListener(
         //    IRtspTransport connection,
-        //    ILogger<RTSPListener> logger = null,
+        //    ILogger<RtspListener> logger = null,
         //    MemoryPool<byte> memoryPool = null)
-        public RTSPListener(
+        public RtspListener(
             IRtspTransport connection,
             MemoryPool<byte>? memoryPool = null,
             ILogger? logger = null)
         {
             _logger = logger ?? NullLogger.Instance;
             //_logger = logger as ILogger ?? NullLogger.Instance;
-            _memoryPool = memoryPool ?? MemoryPool<byte>.Shared;
+            _memoryPool = memoryPool;
 
             _transport = connection ?? throw new ArgumentNullException(nameof(connection));
             _stream = connection.GetStream();
@@ -114,7 +126,7 @@ namespace OPNX.Lib.Streaming.RTSP
         public void Stop()
         {
             // brutally  close the TCP socket....
-            // I hope the teardown was sent elsewhere            
+            // I hope the teardown was sent elsewhere
             _cancelationTokenSource?.Cancel();
             _transport.Close();
         }
@@ -127,27 +139,58 @@ namespace OPNX.Lib.Streaming.RTSP
         /// <summary>
         /// Occurs when message is received.
         /// </summary>
-        public event EventHandler<RTSPChunkEventArgs>? MessageReceived;
+        public event EventHandler<RtspChunkEventArgs>? MessageReceived;
 
         /// <summary>
         /// Raises the <see cref="E:MessageReceived"/> event.
         /// </summary>
         /// <param name="e">The <see cref="Rtsp.RtspChunkEventArgs"/> instance containing the event data.</param>
-        protected void OnMessageReceived(RTSPChunkEventArgs e)
+        protected void OnMessageReceived(RtspChunkEventArgs e)
         {
             MessageReceived?.Invoke(this, e);
         }
 
         /// <summary>
+        /// Handles each request and response received, after <see cref="MessageReceived"/>. The listener waits for the
+        /// returned task before it reads the next message from the connection.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// For a handler that has to wait before it can answer - a server holding a failed authentication back, say - without
+        /// blocking a thread while it does. <see cref="MessageReceived"/> runs on the thread pool, so a handler that sleeps
+        /// there holds a pool thread for as long as it sleeps, and enough of them held at once starve every other connection
+        /// of the threads their requests are handled on.
+        /// </para>
+        /// <para>
+        /// The connection's messages are still handled one at a time, in the order they arrived: the next one is not read
+        /// until the task completes. Data messages are not passed here, only to <see cref="DataReceived"/>. A task that fails
+        /// ends the connection, as an exception from <see cref="MessageReceived"/> does.
+        /// </para>
+        /// </remarks>
+        public Func<RtspListener, RtspChunkEventArgs, ValueTask>? MessageReceivedAsync { get; set; }
+
+        /// <summary>
+        /// Raises <see cref="MessageReceived"/>, then waits for <see cref="MessageReceivedAsync"/>.
+        /// </summary>
+        /// <param name="e">The <see cref="Rtsp.RtspChunkEventArgs"/> instance containing the event data.</param>
+        protected ValueTask OnMessageReceivedAsync(RtspChunkEventArgs e)
+        {
+            OnMessageReceived(e);
+
+            var handler = MessageReceivedAsync;
+            return handler is null ? default : handler(this, e);
+        }
+
+        /// <summary>
         /// Occurs when Data is received.
         /// </summary>
-        public event EventHandler<RTSPChunkEventArgs>? DataReceived;
+        public event EventHandler<RtspChunkEventArgs>? DataReceived;
 
         /// <summary>
         /// Raises the <see cref="E:DataReceived"/> event.
         /// </summary>
         /// <param name="rtspChunkEventArgs">The <see cref="Rtsp.RtspChunkEventArgs"/> instance containing the event data.</param>
-        protected void OnDataReceived(RTSPChunkEventArgs rtspChunkEventArgs)
+        protected void OnDataReceived(RtspChunkEventArgs rtspChunkEventArgs)
         {
             DataReceived?.Invoke(this, rtspChunkEventArgs);
         }
@@ -170,11 +213,20 @@ namespace OPNX.Lib.Streaming.RTSP
                 Opened?.Invoke(this, EventArgs.Empty); //cutom add
 
                 _logger.LogDebug("Connection Open");
-                //var pipe = PipeReader.Create(_stream);
+                var pipe = PipeReader.Create(_stream);
                 while (_transport.Connected && !token.IsCancellationRequested)
                 {
-                    // La lectuer est blocking sauf si la connection est coupé                    
-                    RtspChunk? currentMessage = await ReadOneMessageAsync(_stream, token).ConfigureAwait(false);
+                    // La lectuer est blocking sauf si la connection est coupé
+                    // of this loop's own await, not of ReadOneMessageAsync's: its state machine was allocated of
+                    //  each read that waited
+                    RtspChunk? currentMessage = null;
+                    while (true)
+                    {
+                        var result = await pipe.ReadAsync(token).ConfigureAwait(false);
+                        if (TryReadMessage(pipe, result, ref currentMessage)) break;
+                    }
+
+                    currentMessage?.SourcePort = this;
 
                     if (currentMessage is null)
                     {
@@ -182,15 +234,7 @@ namespace OPNX.Lib.Streaming.RTSP
                     }
 
 
-                    //if (_logger.IsEnabled(LogLevel.Debug) && currentMessage is not RtspData)
-                    //{
-                    //    // on logue le tout
-                    //    if (currentMessage.SourcePort != null)
-                    //        _logger.LogDebug("Receive from {remoteAdress}", currentMessage.SourcePort.RemoteEndPoint);
-                    //    _logger.LogDebug("{message}", currentMessage);
-                    //}
-
-                    if (currentMessage is not RtspData)
+                    if (_logger.IsEnabled(LogLevel.Debug) && currentMessage is not RtspData)
                     {
                         // on logue le tout
                         if (currentMessage.SourcePort != null)
@@ -210,20 +254,24 @@ namespace OPNX.Lib.Streaming.RTSP
                             {
                                 _logger.LogWarning("Receive response not asked {cseq}", response.CSeq);
                             }
-                            OnMessageReceived(new RTSPChunkEventArgs(response));
+
+                            await OnMessageReceivedAsync(new RtspChunkEventArgs(response)).ConfigureAwait(false);
                             break;
 
                         case RtspRequest:
-                            OnMessageReceived(new RTSPChunkEventArgs(currentMessage));
+                            await OnMessageReceivedAsync(new RtspChunkEventArgs(currentMessage)).ConfigureAwait(false);
                             break;
                         case RtspData:
-                            OnDataReceived(new RTSPChunkEventArgs(currentMessage));
+                            _dataEventArgs ??= new RtspChunkEventArgs(currentMessage);
+                            _dataEventArgs.Message = currentMessage;
+                            OnDataReceived(_dataEventArgs);
                             break;
-                            //default:
-                            //    await Task.Run(() => _logger.LogWarning("Unexpected message type: {messageType}", currentMessage.GetType())).ConfigureAwait(false);
-                            //    break;
                     }
                 }
+            }
+            catch (Exception error) when (token.IsCancellationRequested)
+            {
+                _logger.LogDebug(error, "Connection stopped");
             }
             catch (IOException error)
             {
@@ -262,7 +310,7 @@ namespace OPNX.Lib.Streaming.RTSP
         }
 
         /// <summary>
-        /// 
+        ///
         /// </summary>
         /// <param name="message"></param>
         /// <param name="cancellationToken"></param>
@@ -295,7 +343,10 @@ namespace OPNX.Lib.Streaming.RTSP
                 _sentMessage.Add(message.CSeq, originalMessage);
             }
 
-            _logger.LogDebug("Send Message\n {message}", message);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug("Send Message\n {message}", message);
+            }
 
             await message.SendToAsync(_stream, cancellationToken).ConfigureAwait(false);
             return true;
@@ -343,7 +394,10 @@ namespace OPNX.Lib.Streaming.RTSP
                 _sentMessage.Add(message.CSeq, originalMessage);
             }
 
-            _logger.LogDebug("Send Message\n {message}", message);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug("Send Message\n {message}", message);
+            }
             message.SendTo(_stream);
             return true;
         }
@@ -363,7 +417,7 @@ namespace OPNX.Lib.Streaming.RTSP
 
             _stream?.Dispose();
 
-            // reconnect 
+            // reconnect
             _transport.Reconnect();
             _stream = _transport.GetStream();
 
@@ -372,48 +426,63 @@ namespace OPNX.Lib.Streaming.RTSP
                 Start();
         }
 
-        //private readonly List<byte> readOneMessageBuffer = new(256);
-
         /// <summary>
         /// Reads one message.
         /// </summary>
         /// <param name="reader">The Rtsp stream pipereader.</param>
-        /// <returns>Message read</returns>
+        /// <returns>Message readen</returns>
         public async ValueTask<RtspChunk?> ReadOneMessageAsync(PipeReader reader, CancellationToken token = default)
         {
             ArgumentNullException.ThrowIfNull(reader);
-            //if (reader == null)
-            //    throw new ArgumentNullException(nameof(reader));
 
-            ReadingMessage currentReadingState = ReadingMessage.NotEnoughtData;
             RtspChunk? currentMessage = null;
-
-            while (currentReadingState != ReadingMessage.MessageFinish)
+            while (true)
             {
                 var result = await reader.ReadAsync(token).ConfigureAwait(false);
-                var buffer = result.Buffer;
-                try
-                {
-                    currentReadingState = TryReadMessage(ref buffer, ref currentMessage);
-                    if (result.IsCompleted)
-                        break;
-                }
-                finally
-                {
-                    if (currentReadingState != ReadingMessage.NotEnoughtData)
-                    {
-                        reader.AdvanceTo(buffer.Start, buffer.Start);
-                    }
-                    else
-                    {
-                        reader.AdvanceTo(buffer.Start, buffer.End);
-                    }
-                }
+                if (TryReadMessage(reader, result, ref currentMessage)) break;
             }
 
             currentMessage?.SourcePort = this;
             return currentMessage;
         }
+        /// <summary>
+        /// one read of the pipe: true of the message complete, or false otherwise
+        /// </summary>
+        private bool TryReadMessage(PipeReader reader, ReadResult result, ref RtspChunk? currentMessage)
+        {
+            var buffer = result.Buffer;
+            ReadingMessage currentReadingState = ReadingMessage.NotEnoughtData;
+            try
+            {
+                currentReadingState = TryReadMessage(ref buffer, ref currentMessage);
+            }
+            finally
+            {
+                if (currentReadingState != ReadingMessage.NotEnoughtData)
+                {
+                    reader.AdvanceTo(buffer.Start, buffer.Start);
+                }
+                else
+                {
+                    reader.AdvanceTo(buffer.Start, buffer.End);
+                }
+            }
+
+            return currentReadingState == ReadingMessage.MessageFinish || result.IsCompleted;
+        }
+
+        private RtspData NewData(int size)
+        {
+            if (!ReuseDataMessages) return NewOwnData(size);
+            if (_reusedBuffer.Length < size) _reusedBuffer = new byte[Math.Max(size, 2048)];
+            _reusedData ??= new RtspData();
+            _reusedData.Reuse(_reusedBuffer.AsMemory(0, size));
+            return _reusedData;
+        }
+
+        private RtspData NewOwnData(int size) => _memoryPool == null
+            ? new RtspData(ArrayPool<byte>.Shared.Rent(size), size)
+            : new RtspData(_memoryPool.Rent(size), size);
 
         private ReadingMessage TryReadMessage(ref ReadOnlySequence<byte> buffer, ref RtspChunk? currentMessage)
         {
@@ -421,8 +490,6 @@ namespace OPNX.Lib.Streaming.RTSP
             {
                 if (buffer.Length < 4) return ReadingMessage.NotEnoughtData;
 
-                //var channel = buffer.First.Span[1];
-                //var size = BinaryPrimitives.ReadUInt16BigEndian(buffer.First.Span[2..]);
                 Span<byte> header = stackalloc byte[3];
                 buffer.Slice(1, 3).CopyTo(header);
 
@@ -431,12 +498,10 @@ namespace OPNX.Lib.Streaming.RTSP
                 if (buffer.Length < size + 4)
                     return ReadingMessage.NotEnoughtData;
 
-                var reservedData = _memoryPool.Rent(size);
-                currentMessage = new RtspData(reservedData, size)
-                {
-                    Channel = channel,
-                };
-                buffer.Slice(4, size).CopyTo(reservedData.Memory.Span);
+                var data = NewData(size);
+                data.Channel = channel;
+                currentMessage = data;
+                buffer.Slice(4, size).CopyTo(data.Data.Span);
                 buffer = buffer.Slice(size + 4);
                 return ReadingMessage.MessageFinish;
             }
@@ -449,6 +514,7 @@ namespace OPNX.Lib.Streaming.RTSP
                     buffer = buffer.Slice(currentMessage.Data.Length);
                     return ReadingMessage.MessageFinish;
                 }
+
                 return ReadingMessage.NotEnoughtData;
             }
 
@@ -457,6 +523,7 @@ namespace OPNX.Lib.Streaming.RTSP
             {
                 return ReadingMessage.NotEnoughtData;
             }
+
             var (endOfLinePos, startOfNextLinePos) = pos.Value;
 
             // convert to line
@@ -464,8 +531,9 @@ namespace OPNX.Lib.Streaming.RTSP
 #if NET5_0_OR_GREATER
             var line = Encoding.UTF8.GetString(bufferLine);
 #else
-            // not optimal, need to add the correct version to polyfill
-            var line = bufferLine.IsSingleSegment ? Encoding.UTF8.GetString(bufferLine.First.Span) : Encoding.UTF8.GetString(bufferLine.ToArray());
+        // not optimal, need to add the correct version to polyfill
+        var line =
+bufferLine.IsSingleSegment ? Encoding.UTF8.GetString(bufferLine.First.Span) : Encoding.UTF8.GetString(bufferLine.ToArray());
 #endif
             bool messageIsFinished = false;
             if (currentMessage is null)
@@ -484,150 +552,9 @@ namespace OPNX.Lib.Streaming.RTSP
                     ((RtspMessage)currentMessage).AddHeader(line);
                 }
             }
+
             buffer = buffer.Slice(startOfNextLinePos);
             return messageIsFinished ? ReadingMessage.MessageFinish : ReadingMessage.PartialMessage;
-        }
-
-        /// <summary>
-        /// Reads one message.
-        /// </summary>
-        /// <param name="commandStream">The Rtsp stream.</param>
-        /// <returns>Message readen</returns>
-        public async ValueTask<RtspChunk?> ReadOneMessageAsync(Stream commandStream, CancellationToken token)
-        {
-            ArgumentNullException.ThrowIfNull(commandStream);
-            //if (commandStream == null)
-            //    throw new ArgumentNullException(nameof(commandStream));
-            Contract.EndContractBlock();
-
-            ReadingState currentReadingState = ReadingState.NewCommand;
-            RtspChunk? currentMessage = null;
-
-            int size = 0;
-            int byteReaden = 0;
-            var byteList = new List<byte>();
-            StringBuilder oneLineBuilder = new();
-            bool needMoreChar;
-
-            while (currentReadingState != ReadingState.End)
-            {
-                if (currentReadingState != ReadingState.Data && currentReadingState != ReadingState.MoreInterleavedData)
-                {
-                    oneLineBuilder.Clear();
-                    needMoreChar = true;
-
-                    while (needMoreChar)
-                    {
-                        int currentByte = await ReadByteAsync(commandStream, token).ConfigureAwait(false);
-
-                        switch (currentByte)
-                        {
-                            case -1:
-                                currentReadingState = ReadingState.End;
-                                needMoreChar = false;
-                                break;
-                            case '\n':
-                                //oneLineBuilder.Append(Encoding.UTF8.GetString(byteList.ToArray()));
-                                oneLineBuilder.Append(Encoding.UTF8.GetString(CollectionsMarshal.AsSpan(byteList)));
-                                byteList.Clear();// Clear the memory stream
-                                needMoreChar = false;
-                                break;
-                            case '\r':
-                                break;
-                            case '$' when currentReadingState == ReadingState.NewCommand && byteList.Count == 0:
-                                currentReadingState = ReadingState.InterleavedData;
-                                needMoreChar = false;
-                                break;
-                            default:
-                                byteList.Add((byte)currentByte);
-                                break;
-                        }
-                    }
-                }
-
-                switch (currentReadingState)
-                {
-                    case ReadingState.NewCommand:
-                        currentMessage = RtspMessage.GetRtspMessage(oneLineBuilder.ToString());
-                        currentReadingState = ReadingState.Headers;
-                        break;
-                    case ReadingState.Headers:
-                        if (string.IsNullOrEmpty(oneLineBuilder.ToString()))
-                        {
-                            currentReadingState = ReadingState.Data;
-                            ((RtspMessage)currentMessage!).InitialiseDataFromContentLength();
-                        }
-                        else
-                        {
-                            ((RtspMessage)currentMessage!).AddHeader(oneLineBuilder.ToString());
-                        }
-                        break;
-                    case ReadingState.Data when currentMessage is not null:
-                        if (!currentMessage.Data.IsEmpty)
-                        {
-                            int byteCount = await commandStream.ReadAsync(currentMessage.Data[byteReaden..], token).ConfigureAwait(false);
-                            if (byteCount <= 0)
-                            {
-                                currentReadingState = ReadingState.End;
-                                break;
-                            }
-                            byteReaden += byteCount;
-                            _logger.LogDebug("Readen {byteReaden} byte of data", byteReaden);
-                        }
-
-                        if (byteReaden >= currentMessage.Data.Length)
-                            currentReadingState = ReadingState.End;
-                        break;
-                    case ReadingState.InterleavedData:
-                        int channelByte = await ReadByteAsync(commandStream, token).ConfigureAwait(false);
-                        if (channelByte == -1)
-                        {
-                            currentReadingState = ReadingState.End;
-                            break;
-                        }
-                        int sizeByte1 = await ReadByteAsync(commandStream, token).ConfigureAwait(false);
-                        if (sizeByte1 == -1)
-                        {
-                            currentReadingState = ReadingState.End;
-                            break;
-                        }
-                        int sizeByte2 = await ReadByteAsync(commandStream, token).ConfigureAwait(false);
-                        if (sizeByte2 == -1)
-                        {
-                            currentReadingState = ReadingState.End;
-                            break;
-                        }
-                        size = (sizeByte1 << 8) + sizeByte2;
-
-                        var reservedData = _memoryPool.Rent(size);
-                        currentMessage = new RtspData(reservedData, size)
-                        {
-                            Channel = channelByte,
-                        };
-                        currentReadingState = ReadingState.MoreInterleavedData;
-                        break;
-                    case ReadingState.MoreInterleavedData when currentMessage is not null:
-                        {
-                            int byteCount = await commandStream.ReadAsync(currentMessage.Data[byteReaden..], token).ConfigureAwait(false);
-                            if (byteCount <= 0)
-                            {
-                                currentReadingState = ReadingState.End;
-                                break;
-                            }
-                            byteReaden += byteCount;
-                            if (byteReaden < size)
-                                currentReadingState = ReadingState.MoreInterleavedData;
-                            else
-                                currentReadingState = ReadingState.End;
-                            break;
-                        }
-                    default:
-                        break;
-                }
-            }
-
-            currentMessage?.SourcePort = this;
-            return currentMessage;
         }
 
         public Task SendDataAsync(RtspData data) => SendDataAsync(data.Channel, data.Data);

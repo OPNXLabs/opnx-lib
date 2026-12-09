@@ -3,15 +3,98 @@ using System.Net;
 
 namespace OPNX.Lib.Streaming.RTSP
 {
-    public abstract class Authentication(NetworkCredential? credentials)
+    public abstract class Authentication(NetworkCredential credentials)
     {
         public NetworkCredential Credentials { get; } = credentials ?? throw new ArgumentNullException(nameof(credentials));
 
         public abstract string GetServerResponse();
-        public abstract string GetResponse(uint nonceCounter, string uri, string method, ReadOnlySpan<byte> entityBodyBytes);
+        public abstract string GetResponse(uint nonceCounter, string uri, string method, byte[] entityBodyBytes);
         public abstract bool IsValid(RtspRequest receivedMessage);
 
-        public static Authentication Create(NetworkCredential? credential, string authenticateHeader)
+        public static Authentication Create(NetworkCredential credential, string authenticateHeader)
+        {
+            ArgumentNullException.ThrowIfNull(authenticateHeader);
+
+            // A server may offer several challenges; use the strongest we can build (Digest before Basic)
+            Authentication? basic = null;
+            ArgumentException? firstError = null;
+            foreach (string challenge in SplitChallenges(authenticateHeader))
+            {
+                try
+                {
+                    Authentication? authentication = CreateFromChallenge(credential, challenge);
+                    switch (authentication)
+                    {
+                        case AuthenticationDigest:
+                            return authentication;
+                        default:
+                            basic ??= authentication;
+                            break;
+                    }
+                }
+                catch (ArgumentException ex)
+                {
+                    firstError ??= ex;
+                }
+            }
+
+            if (basic is not null)
+            {
+                return basic;
+            }
+
+            throw firstError ?? new ArgumentOutOfRangeException(nameof(authenticateHeader),
+                $"Invalid authenticate header: {authenticateHeader}");
+        }
+
+        // Splits a comma-joined field value into challenges; commas inside quotes do not split
+        private static List<string> SplitChallenges(string header)
+        {
+            List<string> parts = [];
+            int start = 0;
+            bool inQuotes = false;
+            for (int i = 0; i < header.Length; i++)
+            {
+                if (header[i] == '"')
+                {
+                    inQuotes = !inQuotes;
+                }
+                else if (header[i] == ',' && !inQuotes)
+                {
+                    parts.Add(header[start..i]);
+                    start = i + 1;
+                }
+            }
+
+            parts.Add(header[start..]);
+
+            List<string> challenges = [];
+            foreach (string raw in parts)
+            {
+                string part = raw.Trim();
+                if (part.Length == 0)
+                {
+                    continue;
+                }
+
+                // "Scheme param=..." starts a challenge, "name=value" continues the previous one
+                int space = part.IndexOf(' ');
+                int equals = part.IndexOf('=');
+                bool startsChallenge = challenges.Count == 0 || equals == -1 || (space != -1 && space < equals);
+                if (startsChallenge)
+                {
+                    challenges.Add(part);
+                }
+                else
+                {
+                    challenges[^1] += ", " + part;
+                }
+            }
+
+            return challenges;
+        }
+
+        private static Authentication? CreateFromChallenge(NetworkCredential credential, string authenticateHeader)
         {
             authenticateHeader = authenticateHeader ??
                                  throw new ArgumentNullException(nameof(authenticateHeader));
@@ -26,7 +109,8 @@ namespace OPNX.Lib.Streaming.RTSP
 
                     Dictionary<string, string> parameterNameToValueMap = ParseParameters(parameters);
                     if (!parameterNameToValueMap.TryGetValue("REALM", out var realm) || realm is null)
-                        throw new ArgumentException("\"realm\" parameter is not found in header", nameof(authenticateHeader));
+                        throw new ArgumentException("\"realm\" parameter is not found in header",
+                            nameof(authenticateHeader));
                     return new AuthenticationBasic(credential, realm);
                 }
             }
@@ -35,34 +119,36 @@ namespace OPNX.Lib.Streaming.RTSP
             {
                 int spaceIndex = authenticateHeader.IndexOf(' ', StringComparison.Ordinal);
 
-                if (spaceIndex != -1)
+                if (spaceIndex == -1) return null;
+
+                var parameters = authenticateHeader[++spaceIndex..];
+
+                var parameterNameToValueMap = ParseParameters(parameters);
+
+                if (!parameterNameToValueMap.TryGetValue("REALM", out var realm) || realm is null)
+                    throw new ArgumentException("\"realm\" parameter is not found in header",
+                        nameof(authenticateHeader));
+                if (!parameterNameToValueMap.TryGetValue("NONCE", out var nonce) || nonce is null)
+                    throw new ArgumentException("\"nonce\" parameter is not found in header",
+                        nameof(authenticateHeader));
+
+                parameterNameToValueMap.TryGetValue("QOP", out var qop);
+
+                // algorithm parameter is optional (and we default to MD5 if it is not present)
+                var algorithm = AuthenticationDigest.HashAlgorithm.MD5;
+                if (parameterNameToValueMap.TryGetValue("ALGORITHM", out var algorithmString))
                 {
-                    string parameters = authenticateHeader[++spaceIndex..];
-
-                    Dictionary<string, string> parameterNameToValueMap = ParseParameters(parameters);
-
-                    if (!parameterNameToValueMap.TryGetValue("REALM", out var realm) || realm is null)
-                        throw new ArgumentException("\"realm\" parameter is not found in header", nameof(authenticateHeader));
-                    if (!parameterNameToValueMap.TryGetValue("NONCE", out var nonce) || nonce is null)
-                        throw new ArgumentException("\"nonce\" parameter is not found in header", nameof(authenticateHeader));
-
-                    parameterNameToValueMap.TryGetValue("QOP", out var qop);
-
-                    // algorithm parameter is optional (and we default to MD5 if it is not present)
-                    AuthenticationDigest.HashAlgorithm algorithm = AuthenticationDigest.HashAlgorithm.MD5;
-                    if (parameterNameToValueMap.TryGetValue("ALGORITHM", out var algorithm_string))
-                    {
-                        if (string.Equals(algorithm_string, "SHA-256")) algorithm = AuthenticationDigest.HashAlgorithm.SHA256;
-                        else if (string.Equals(algorithm_string, "MD5")) algorithm = AuthenticationDigest.HashAlgorithm.MD5;
-                        else throw new ArgumentException("\"algorithm\" parameter invalid", nameof(authenticateHeader));
-                    }
-
-                    return new AuthenticationDigest(credential, realm, nonce, qop, algorithm);
+                    if (string.Equals(algorithmString, "SHA-256", StringComparison.OrdinalIgnoreCase))
+                        algorithm = AuthenticationDigest.HashAlgorithm.SHA256;
+                    else if (string.Equals(algorithmString, "MD5", StringComparison.OrdinalIgnoreCase))
+                        algorithm = AuthenticationDigest.HashAlgorithm.MD5;
+                    else throw new ArgumentException("\"algorithm\" parameter invalid", nameof(authenticateHeader));
                 }
+
+                return new AuthenticationDigest(credential, realm, nonce, qop, algorithm);
             }
 
-            throw new ArgumentOutOfRangeException(nameof(authenticateHeader),
-                $"Invalid authenticate header: {authenticateHeader}");
+            return null;
         }
 
         private static Dictionary<string, string> ParseParameters(string parameters)
@@ -74,21 +160,30 @@ namespace OPNX.Lib.Streaming.RTSP
             {
                 int equalsSignIndex = parameters.IndexOf('=', parameterStartOffset);
 
-                if (equalsSignIndex == -1) { break; }
+                if (equalsSignIndex == -1)
+                {
+                    break;
+                }
 
                 int parameterNameLength = equalsSignIndex - parameterStartOffset;
-                string parameterName = parameters.Substring(parameterStartOffset, parameterNameLength).Trim().ToUpperInvariant();
+                string parameterName = parameters.Substring(parameterStartOffset, parameterNameLength).Trim()
+                    .ToUpperInvariant();
 
                 ++equalsSignIndex;
 
                 int nonSpaceIndex = equalsSignIndex;
 
-                if (nonSpaceIndex == parameters.Length) { break; }
+                if (nonSpaceIndex == parameters.Length)
+                {
+                    break;
+                }
 
                 while (parameters[nonSpaceIndex] == ' ')
                 {
                     if (++nonSpaceIndex == parameters.Length)
-                    { break; }
+                    {
+                        break;
+                    }
                 }
 
                 int parameterValueStartPos;
@@ -99,13 +194,19 @@ namespace OPNX.Lib.Streaming.RTSP
                 {
                     parameterValueStartPos = parameters.IndexOf('\"', equalsSignIndex);
 
-                    if (parameterValueStartPos == -1) { break; }
+                    if (parameterValueStartPos == -1)
+                    {
+                        break;
+                    }
 
                     ++parameterValueStartPos;
 
                     parameterValueEndPos = parameters.IndexOf('\"', parameterValueStartPos);
 
-                    if (parameterValueEndPos == -1) { break; }
+                    if (parameterValueEndPos == -1)
+                    {
+                        break;
+                    }
 
                     commaIndex = parameters.IndexOf(',', parameterValueEndPos + 1);
 

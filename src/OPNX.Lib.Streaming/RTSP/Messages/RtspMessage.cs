@@ -9,15 +9,19 @@ namespace OPNX.Lib.Streaming.RTSP.Messages
     public partial class RtspMessage : RtspChunk
     {
         /// <summary>
+        /// Maximum data length accepted into an RTSP message.
+        /// </summary>
+        public const int MaxDataLength = 5 * 1024 * 1024;
+
+        /// <summary>
         /// The regex to validate the Rtsp message.
-        /// </summary>       
+        /// </summary>
 
 #if NET8_0_OR_GREATER
         [GeneratedRegex(@"^RTSP/\d\.\d", RegexOptions.None, 10)]
-        private static partial Regex RtspVersionTest();
+        private static partial Regex RtspVersionTest { get; }
 #else
-        private static readonly Regex _rtspVersionTest = new(@"^RTSP/\d\.\d", RegexOptions.Compiled, TimeSpan.FromMilliseconds(10));
-        private static Regex RtspVersionTest() => _rtspVersionTest;
+        private static Regex RtspVersionTest { get; } = new(@"^RTSP/\d\.\d", RegexOptions.Compiled, TimeSpan.FromMilliseconds(10));
 #endif
 
         /// <summary>
@@ -27,36 +31,24 @@ namespace OPNX.Lib.Streaming.RTSP.Messages
         /// <returns>An Rtsp message</returns>
         public static RtspMessage GetRtspMessage(string aRequestLine)
         {
-            // We can't determine the message 
+            // We can't determine the message
             if (string.IsNullOrEmpty(aRequestLine))
                 return new RtspMessage();
 
-            string[] requestParts = aRequestLine.Split(' ', 3);
-            RtspMessage returnValue;
-            if (requestParts.Length == 3)
+            var requestParts = aRequestLine.Split(' ', 3);
+
+            // A request is : Method SP Request-URI SP RTSP-Version
+            // A response is : RTSP-Version SP Status-Code SP Reason-Phrase
+            // RTSP-Version = "RTSP" "/" 1*DIGIT "." 1*DIGIT
+            var returnValue = requestParts switch
             {
-                // A request is : Method SP Request-URI SP RTSP-Version
-                // A response is : RTSP-Version SP Status-Code SP Reason-Phrase
-                // RTSP-Version = "RTSP" "/" 1*DIGIT "." 1*DIGIT
-                if (RtspVersionTest().IsMatch(requestParts[2]))
-                {
-                    returnValue = RtspRequest.GetRtspRequest(requestParts);
-                }
-                else if (RtspVersionTest().IsMatch(requestParts[0]))
-                {
-                    returnValue = new RtspResponse();
-                }
-                else
-                {
-                    //  _logger.Warn(CultureInfo.InvariantCulture, "Got a strange message {0}", aRequestLine);
-                    returnValue = new RtspMessage();
-                }
-            }
-            else
-            {
-                // _logger.Warn(CultureInfo.InvariantCulture, "Got a strange message {0}", aRequestLine);
-                returnValue = new RtspMessage();
-            }
+                [_, _, var rtspVersion] when RtspVersionTest.IsMatch(rtspVersion) => RtspRequest.GetRtspRequest(
+                    requestParts),
+                [var rtspVersion, _, _] when RtspVersionTest.IsMatch(rtspVersion) => new RtspResponse(),
+                _ => new RtspMessage(),
+            };
+
+
             returnValue.Command = aRequestLine;
             return returnValue;
         }
@@ -108,17 +100,30 @@ namespace OPNX.Lib.Streaming.RTSP.Messages
         {
             ArgumentNullException.ThrowIfNull(line);
 
-            //spliter
             string[] elements = line.Split(':', 2);
-            if (elements.Length == 2)
-            {
-                Headers[elements[0].Trim()] = elements[1].TrimStart();
-            }
-            else
+            if (elements.Length != 2)
             {
                 // _logger.Warn(CultureInfo.InvariantCulture, "Invalid Header received : -{0}-", line);
+                return;
             }
+
+            string name = elements[0].Trim();
+            string value = elements[1].TrimStart();
+
+            // Repeated challenges are one comma-joined field value (RFC 9110); do not drop earlier ones
+            if (IsChallengeHeader(name)
+                && Headers.TryGetValue(name, out var existing)
+                && !string.IsNullOrEmpty(existing))
+            {
+                value = existing + ", " + value;
+            }
+
+            Headers[name] = value;
         }
+
+        private static bool IsChallengeHeader(string name) =>
+            name.Equals(RtspHeaderNames.WWWAuthenticate, StringComparison.OrdinalIgnoreCase)
+            || name.Equals(RtspHeaderNames.ProxyAuthenticate, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// Gets or sets the command Seqquence number.
@@ -154,7 +159,7 @@ namespace OPNX.Lib.Streaming.RTSP.Messages
         }
 
         /// <summary>
-        /// Initialises the length of the data byte array from content lenth header.
+        /// Initializes the length of the data byte array from content length header.
         /// </summary>
         public void InitialiseDataFromContentLength()
         {
@@ -162,6 +167,11 @@ namespace OPNX.Lib.Streaming.RTSP.Messages
                 && int.TryParse(Headers["Content-Length"], NumberStyles.Integer, CultureInfo.InvariantCulture, out int dataLength)))
             {
                 dataLength = 0;
+            }
+            // Content length can be forged with attacking values, limit it.
+            if (dataLength is < 0 or > MaxDataLength)
+            {
+                throw new InvalidDataException("Content-Length header is invalid");
             }
             Data = new byte[dataLength];
         }

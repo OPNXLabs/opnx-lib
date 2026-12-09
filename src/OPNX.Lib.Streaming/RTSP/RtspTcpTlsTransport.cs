@@ -8,7 +8,7 @@ namespace OPNX.Lib.Streaming.RTSP
     /// <summary>
     /// TCP Connection with TLS for Rtsp
     /// </summary>
-    public class RTSPTcpTlsTransport : RTSPTcpTransport
+    public class RtspTcpTlsTransport : RtspTcpTransport
     {
         private readonly RemoteCertificateValidationCallback? _userCertificateValidationCallback;
         private readonly X509Certificate2? _serverCertificate;
@@ -18,9 +18,12 @@ namespace OPNX.Lib.Streaming.RTSP
         /// </summary>
         /// <param name="tcpConnection">The underlying TCP connection.</param>
         /// <param name="userCertificateValidationCallback">The user certificate validation callback, <see langword="null"/> if default should be used.</param>
-        public RTSPTcpTlsTransport(TcpClient tcpConnection, RemoteCertificateValidationCallback? userCertificateValidationCallback = null) : base(tcpConnection)
+        public RtspTcpTlsTransport(TcpClient tcpConnection, RemoteCertificateValidationCallback? userCertificateValidationCallback = null) : base(tcpConnection)
         {
             _userCertificateValidationCallback = userCertificateValidationCallback;
+
+            // quite a hack, need more work
+            TargetHost = RemoteEndPoint.Address.ToString();
         }
 
         /// <summary>
@@ -28,9 +31,10 @@ namespace OPNX.Lib.Streaming.RTSP
         /// </summary>
         /// <param name="uri">The RTSP uri to connect to.</param>
         /// <param name="userCertificateValidationCallback">The user certificate validation callback, <see langword="null"/> if default should be used.</param>
-        public RTSPTcpTlsTransport(Uri uri, RemoteCertificateValidationCallback? userCertificateValidationCallback)
+        public RtspTcpTlsTransport(Uri uri, RemoteCertificateValidationCallback? userCertificateValidationCallback)
             : this(new TcpClient(uri.Host, uri.Port), userCertificateValidationCallback)
         {
+            TargetHost = uri.DnsSafeHost;
         }
 
         /// <summary>
@@ -39,11 +43,21 @@ namespace OPNX.Lib.Streaming.RTSP
         /// <param name="tcpConnection">The underlying TCP connection.</param>
         /// <param name="certificate">The certificate for the TLS Server.</param>
         /// <param name="userCertificateValidationCallback">The user certificate validation callback, <see langword="null"/> if default should be used.</param>
-        public RTSPTcpTlsTransport(TcpClient tcpConnection, X509Certificate2 certificate, RemoteCertificateValidationCallback? userCertificateValidationCallback = null)
+        public RtspTcpTlsTransport(TcpClient tcpConnection, X509Certificate2 certificate, RemoteCertificateValidationCallback? userCertificateValidationCallback = null)
             : this(tcpConnection, userCertificateValidationCallback)
         {
             _serverCertificate = certificate;
+            // not use in server mode
+            TargetHost = string.Empty;
         }
+
+        /// <summary>
+        /// Gets or sets the name of the server the certificate must be issued to, as a TLS Client.
+        /// </summary>
+        /// <remarks>
+        /// Set from the uri when the transport makes the connection.
+        /// </remarks>
+        public string TargetHost { get; set; }
 
         /// <summary>
         /// Gets the stream of the transport.
@@ -64,7 +78,7 @@ namespace OPNX.Lib.Streaming.RTSP
             }
             else
             {
-                sslStream.AuthenticateAsClient(RemoteEndPoint.ToString());
+                sslStream.AuthenticateAsClient(TargetHost);
             }
             return sslStream;
         }

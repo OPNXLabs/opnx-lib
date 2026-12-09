@@ -5,7 +5,7 @@ namespace OPNX.Lib.Streaming.RTSP
 {
     public static class RtspUtils
     {
-        private static readonly object _uriRegistrationLock = new();
+        private static readonly System.Threading.Lock _uriRegistrationLock = new();
 
         /// <summary>
         /// Registers the rtsp scheùe for uri.
@@ -31,10 +31,10 @@ namespace OPNX.Lib.Streaming.RTSP
         {
             return uri.Scheme switch
             {
-                "rtsp" => new RTSPTcpTransport(uri),
-                "rtsps" => new RTSPTcpTlsTransport(uri, userCertificateSelectionCallback),
-                "http" => new RTSPHttpTransport(uri, networkCredential),
-                "https" => new RTSPHttpsTransport(uri, networkCredential, userCertificateSelectionCallback),
+                "rtsp" => new RtspTcpTransport(uri),
+                "rtsps" => new RtspTcpTlsTransport(uri, userCertificateSelectionCallback),
+                "http" => new RtspHttpTransport(uri, networkCredential),
+                "https" => new RtspHttpsTransport(uri, networkCredential, userCertificateSelectionCallback),
                 _ => throw new ArgumentException("The uri scheme is not supported", nameof(uri)),
             };
         }
@@ -45,10 +45,10 @@ namespace OPNX.Lib.Streaming.RTSP
             // I need to check if any camera have authentification at http(s) level and not only at rtsp level
             return uri.Scheme switch
             {
-                "rtsp" => new RTSPTcpTransport(uri),
-                "rtsps" => new RTSPTcpTlsTransport(uri, userCertificateSelectionCallback),
-                "http" => new RTSPHttpTransport(uri, new()),
-                "https" => new RTSPHttpsTransport(uri, new(), userCertificateSelectionCallback),
+                "rtsp" => new RtspTcpTransport(uri),
+                "rtsps" => new RtspTcpTlsTransport(uri, userCertificateSelectionCallback),
+                "http" => new RtspHttpTransport(uri, new()),
+                "https" => new RtspHttpsTransport(uri, new(), userCertificateSelectionCallback),
                 _ => throw new ArgumentException("The uri scheme is not supported", nameof(uri)),
             };
         }

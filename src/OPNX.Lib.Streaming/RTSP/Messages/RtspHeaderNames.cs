@@ -18,6 +18,7 @@
         public const string UserAgent = "User-Agent";
 
         public const string WWWAuthenticate = "WWW-Authenticate";
+        public const string ProxyAuthenticate = "Proxy-Authenticate";
         public const string Authorization = "Authorization";
 
         public const string RateControl = "Rate-Control";

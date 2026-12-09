@@ -17,7 +17,7 @@ namespace OPNX.Lib.Streaming.RTSP
         //public IRtspTransport Accept()
         //{
         //    var client = _tcpListener.AcceptTcpClient();
-        //    return new RTSPTcpTransport(client);
+        //    return new RtspTcpTransport(client);
         //}
 
         public async Task<IRtspTransport> AcceptAsync(CancellationToken cancellationToken)
@@ -31,7 +31,7 @@ namespace OPNX.Lib.Streaming.RTSP
                 client = await _tcpListener.AcceptTcpClientAsync().ConfigureAwait(false);
             }
 #endif
-            return new RTSPTcpTransport(client);
+            return new RtspTcpTransport(client);
         }
 
         public void Start()

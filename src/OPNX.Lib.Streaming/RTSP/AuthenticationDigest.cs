@@ -22,7 +22,7 @@ namespace OPNX.Lib.Streaming.RTSP
         {
         }
 
-        public AuthenticationDigest(NetworkCredential? credentials, string realm, string nonce, string? qop, HashAlgorithm algorithm)
+        public AuthenticationDigest(NetworkCredential credentials, string realm, string nonce, string? qop, HashAlgorithm algorithm)
             : base(credentials)
         {
             _realm = realm ?? throw new ArgumentNullException(nameof(realm));
@@ -49,7 +49,7 @@ namespace OPNX.Lib.Streaming.RTSP
         }
 
         public override string GetResponse(uint nonceCounter, string uri, string method,
-            ReadOnlySpan<byte> entityBodyBytes)
+            byte[] entityBodyBytes)
         {
             using var hashAlgorithm = CreateHashAlgorithm(_algorithm);
 

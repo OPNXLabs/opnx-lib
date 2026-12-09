@@ -8,15 +8,18 @@ using System.Text;
 
 namespace OPNX.Lib.Streaming.RTSP
 {
-    public class RtspOverHttpListenSocket(TcpListener tcpListener, ILogger? logger = null) : IRtspListenSocket
+    public class RtspOverHttpListenSocket(TcpListener tcpListener, ILoggerFactory? loggerFactory = null) : IRtspListenSocket
     {
+        private const int TimeoutWaitingClient = 5000;
+        private const int HeaderCountLimit = 50;
+
         private readonly TcpListener _tcpListener = tcpListener;
-        private readonly ILogger _logger = logger ?? NullLogger.Instance;
-        //private readonly ILoggerFactory _loggerFactory;
+        private readonly ILogger _logger = loggerFactory?.CreateLogger<RtspOverHttpListenSocket>() as ILogger ?? NullLogger.Instance;
+        private readonly ILoggerFactory? _loggerFactory = loggerFactory;
         private CancellationTokenSource? _stop;
 
-        private readonly BlockingCollection<RTSPHttpServerTransport> _newConnections = new(100);
-        private readonly ConcurrentDictionary<string, RTSPHttpServerTransport> _activesSessions = new(StringComparer.Ordinal);
+        private readonly BlockingCollection<RtspHttpServerTransport> _newConnections = new(100);
+        private readonly ConcurrentDictionary<string, RtspHttpServerTransport> _activesSessions = new(StringComparer.Ordinal);
 
         private readonly byte[] getResponse = Encoding.ASCII.GetBytes("HTTP/1.0 200 OK\r\n"
                         + "Server: SharpRTSP\r\n"
@@ -26,16 +29,6 @@ namespace OPNX.Lib.Streaming.RTSP
                         + "Pragma: no-cache\r\n"
                         + "Content-Type: application/x-rtsp-tunnelled\r\n"
                         + "\r\n");
-
-        //public RtspOverHttpListenSocket(TcpListener tcpListener, ILoggerFactory loggerFactory = null)
-        //public RtspOverHttpListenSocke
-        //{
-        //    _tcpListener = tcpListener;
-        //    //_logger = loggerFactory?.CreateLogger<RtspOverHttpListenSocket>() as ILogger ?? NullLogger.Instance;
-        //    //_loggerFactory = loggerFactory;
-        //}
-
-        //public IRtspTransport Accept() => _newConnections.Take(_stop.Token);
 
         public async Task<IRtspTransport> AcceptAsync(CancellationToken cancellationToken)
         {
@@ -75,10 +68,16 @@ namespace OPNX.Lib.Streaming.RTSP
 #if NET8_0_OR_GREATER
                     var client = await _tcpListener.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false);
 #else
-                    var client = await _tcpListener.AcceptTcpClientAsync().ConfigureAwait(false);
+                var client = await _tcpListener.AcceptTcpClientAsync().ConfigureAwait(false);
 #endif
-                    _logger.LogDebug("Connection from {remoteEndPoint}", client.Client.RemoteEndPoint?.ToString() ?? "unknown");
-                    await HandleHeaderAndAddToSessions(client, cancellationToken).ConfigureAwait(false);
+                    if (_logger.IsEnabled(LogLevel.Debug))
+                    {
+                        _logger.LogDebug("Connection from {remoteEndPoint}", client.Client.RemoteEndPoint);
+                    }
+
+                    var addCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    addCancellation.CancelAfter(TimeoutWaitingClient);
+                    _ = HandleHeaderAndAddToSessions(client, addCancellation.Token).ConfigureAwait(false);
 
                     // remove old session
                     var sessionToRemove = _activesSessions
@@ -99,8 +98,7 @@ namespace OPNX.Lib.Streaming.RTSP
 
         private async Task HandleHeaderAndAddToSessions(TcpClient client, CancellationToken cancellationToken)
         {
-            // prevent bad client to totally block the system
-            client.ReceiveTimeout = 5000;
+            client.ReceiveTimeout = TimeoutWaitingClient;
             try
             {
                 var clientStream = GetStream(client);
@@ -117,7 +115,7 @@ namespace OPNX.Lib.Streaming.RTSP
                         isPostChannel = true;
                         break;
                     default:
-                        _logger.LogWarning("Invalid message receive {message}", firstLine?.ToString() ?? "unknown");
+                        _logger.LogWarning("Invalid message receive {message}", firstLine);
                         client.Dispose();
                         return;
                 }
@@ -133,16 +131,18 @@ namespace OPNX.Lib.Streaming.RTSP
 
                 if (!_activesSessions.TryGetValue(sessionCookie, out var session))
                 {
-                    _logger.LogDebug("Create session {sessionCookie}", sessionCookie);
-                    //session = new(_loggerFactory?.CreateLogger<RTSPHttpServerTransport>());
-                    session = new(logger);
+                    if (_logger.IsEnabled(LogLevel.Debug))
+                    {
+                        _logger.LogDebug("Create session {sessionCookie}", sessionCookie);
+                    }
+                    session = new(_loggerFactory?.CreateLogger<RtspHttpServerTransport>());
                     _activesSessions[sessionCookie] = session;
                 }
 
                 if (isPostChannel)
                 {
                     if (!headers.TryGetValue(RtspHeaderNames.ContentType, out var value)
-                        || string.Equals(value, "application/x-rtsp-tunnelled", StringComparison.InvariantCultureIgnoreCase))
+                        || !string.Equals(value, "application/x-rtsp-tunnelled", StringComparison.InvariantCultureIgnoreCase))
                     {
                         _logger.LogWarning("Invalid content-type header");
                         client.Dispose();
@@ -151,8 +151,8 @@ namespace OPNX.Lib.Streaming.RTSP
 
                     var inError = session.UpdatePostChannel(client, clientStream) switch
                     {
-                        RTSPHttpServerTransport.UpdateState.Ok => false,
-                        RTSPHttpServerTransport.UpdateState.NewSession => !_newConnections.TryAdd(session),
+                        RtspHttpServerTransport.UpdateState.Ok => false,
+                        RtspHttpServerTransport.UpdateState.NewSession => !_newConnections.TryAdd(session),
                         _ => true,
                     };
 
@@ -166,7 +166,7 @@ namespace OPNX.Lib.Streaming.RTSP
                 else
                 {
                     if (!headers.TryGetValue("Accept", out var value)
-                        || string.Equals(value, "application/x-rtsp-tunnelled", StringComparison.InvariantCultureIgnoreCase))
+                        || !string.Equals(value, "application/x-rtsp-tunnelled", StringComparison.InvariantCultureIgnoreCase))
                     {
                         _logger.LogWarning("Invalid accept header");
                         client.Dispose();
@@ -175,8 +175,8 @@ namespace OPNX.Lib.Streaming.RTSP
 
                     var inError = session.UpdateGetChannel(client, clientStream) switch
                     {
-                        RTSPHttpServerTransport.UpdateState.Ok => false,
-                        RTSPHttpServerTransport.UpdateState.NewSession => !_newConnections.TryAdd(session),
+                        RtspHttpServerTransport.UpdateState.Ok => false,
+                        RtspHttpServerTransport.UpdateState.NewSession => !_newConnections.TryAdd(session),
                         _ => true,
                     };
 
@@ -216,7 +216,7 @@ namespace OPNX.Lib.Streaming.RTSP
         /// <returns>A line (without /r and /n)</returns>
         /// <exception cref="InvalidDataException">Raise when data is too large</exception>
         /// <remarks>
-        /// Exist ecause streamreader read too much data in the buffer
+        /// Exist because streamreader read too much data in the buffer
         /// So slowly read one by one
         /// </remarks>
         private static async Task<string> ReadOneLine(Stream stream, CancellationToken cancellationToken)
@@ -251,11 +251,24 @@ namespace OPNX.Lib.Streaming.RTSP
             var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
             var headerLine = await ReadOneLine(stream, cancellationToken).ConfigureAwait(false);
+            var headerCount = 0;
             while (!string.IsNullOrEmpty(headerLine))
             {
                 var headerParts = headerLine.Split(':', 2);
-                if (headerParts.Length > 1) headers.Add(headerParts[0], headerParts[1].Trim());
+                try
+                {
+                    if (headerParts.Length > 1) headers.Add(headerParts[0], headerParts[1].Trim());
+                }
+                catch (ArgumentException e)
+                {
+                    // duplicate header is bad behavior
+                    throw new InvalidDataException($"Duplicate header {headerParts[0]}", e);
+                }
                 headerLine = await ReadOneLine(stream, cancellationToken).ConfigureAwait(false);
+
+                // if the client send too many header the client may be evil.
+                if (headerCount++ > HeaderCountLimit) throw new InvalidDataException("Too many headers");
+
             }
 
             return headers;

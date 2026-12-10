@@ -2,7 +2,6 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OPNX.Lib.Common.LifeCycle;
-using OPNX.Lib.Common.Platform.Windows;
 using OPNX.Lib.Media.FFMpeg.EventHandlers;
 using OPNX.Lib.Media.FFMpeg.RawFrames.Video;
 using System.ComponentModel;
@@ -18,11 +17,12 @@ namespace OPNX.Lib.Media.FFMpeg
         #region Fields
         private const int AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX = 0x01;
 
-        private unsafe readonly AVCodec* _codec;
+        private unsafe AVCodec* _codec;
         private unsafe AVCodecContext* _codecContext;
         private unsafe AVPacket* _packet = ffmpeg.av_packet_alloc();
 
-        private int _extraDataLength = 0;
+        private byte[] _extraData = [];
+        private AVCodecID _pendingCodecID = AVCodecID.AV_CODEC_ID_NONE;
         //private ReadOnlyMemory<byte> extraData = new ReadOnlyMemory<byte>();
         //private byte[] extraData = new byte[0];
 
@@ -30,6 +30,7 @@ namespace OPNX.Lib.Media.FFMpeg
         private readonly AVHWDeviceType _hwDeviceType = AVHWDeviceType.AV_HWDEVICE_TYPE_NONE;
 
         private FFmpegVideoConverter? _converter = null;
+        private (Size Size, AVPixelFormat Format) _converterSource;
         private FFmpegVideoFilter? _filter = null;
 
         private unsafe AVFrame* _decodedFrame = ffmpeg.av_frame_alloc();
@@ -41,7 +42,7 @@ namespace OPNX.Lib.Media.FFMpeg
         //private byte* tmpBuffer = null;
         //private AVFrame* cpuFrame = null;
 
-        private readonly AVPixelFormat _hwPixFmt = AVPixelFormat.AV_PIX_FMT_NONE;
+        private AVPixelFormat _hwPixFmt = AVPixelFormat.AV_PIX_FMT_NONE;
 
         private float _brightness = 0.0f;            //-1.0~1.0 기본값 : 0
         private float _contrast = 1.0f;              //-1000.0~1000.0 기본값 : 1
@@ -63,200 +64,55 @@ namespace OPNX.Lib.Media.FFMpeg
 
         #region Constructors
         public FFmpegVideoDecoder(AVCodecID codecID, ILogger? logger = null)
-            : this(AVHWDeviceType.AV_HWDEVICE_TYPE_NONE, codecID, logger)
+            : this(AVHWDeviceType.AV_HWDEVICE_TYPE_NONE, codecID, ReadOnlyMemory<byte>.Empty, logger)
         {
         }
+
+        public FFmpegVideoDecoder(AVCodecID codecID, ReadOnlyMemory<byte> extraData, ILogger? logger = null)
+            : this(AVHWDeviceType.AV_HWDEVICE_TYPE_NONE, codecID, extraData, logger)
+        {
+        }
+
         public FFmpegVideoDecoder(AVHWDeviceType hwDeviceType, AVCodecID codecID, ILogger? logger = null)
-            : base()
+            : this(hwDeviceType, codecID, ReadOnlyMemory<byte>.Empty, logger)
+        {
+        }
+
+        public FFmpegVideoDecoder(AVHWDeviceType hwDeviceType, AVCodecID codecID, ReadOnlyMemory<byte> extraData, ILogger? logger = null)
         {
             _logger = logger ?? NullLogger.Instance;
             if (_logger.IsEnabled(LogLevel.Debug))
                 _logger.LogDebug("[VideoDecoderInit] Native constructor entered. Codec={Codec}, RequestedHardware={Hardware}, ThreadID={ThreadID}.",
                     codecID, hwDeviceType, Environment.CurrentManagedThreadId);
 
+            if (hwDeviceType == AVHWDeviceType.AV_HWDEVICE_TYPE_CUDA && !FFmpegHelper.IsCUDAInstalled())
+                hwDeviceType = AVHWDeviceType.AV_HWDEVICE_TYPE_DXVA2;
+            if (hwDeviceType == AVHWDeviceType.AV_HWDEVICE_TYPE_DXVA2 && !FFmpegHelper.IsDirectXInstalled())
+                hwDeviceType = AVHWDeviceType.AV_HWDEVICE_TYPE_D3D11VA;
+            if (hwDeviceType == AVHWDeviceType.AV_HWDEVICE_TYPE_D3D11VA && !FFmpegHelper.IsDirectXInstalled())
+                hwDeviceType = AVHWDeviceType.AV_HWDEVICE_TYPE_NONE;
+            _hwDeviceType = hwDeviceType;
+
             try
             {
                 unsafe
                 {
-                    _codec = ffmpeg.avcodec_find_decoder(codecID);
-                    ArgumentNullException.ThrowIfNull(_codec);
-                    if (_codec->id == AVCodecID.AV_CODEC_ID_NONE)
-                        throw new Exception("Failed to find the video codec.");
-
-                    _codecContext = ffmpeg.avcodec_alloc_context3(_codec);
-                    ArgumentNullException.ThrowIfNull(_codecContext);
-
-                    _codecContext->err_recognition = ffmpeg.AV_EF_IGNORE_ERR;
-
-                    AVDictionary* options = null;
-
-                    // 공통 옵션
-                    ffmpeg.av_dict_set(&options, "refcounted_frames", "1", 0);      // AVFrame 참조 기반 관리
-                    ffmpeg.av_dict_set(&options, "flags2", "+fast", 0);            // 디코딩 속도 우선
-                    ffmpeg.av_opt_set_int(_codecContext->priv_data, "err_detect", 0, 0);
-
-                    switch (_codec->id)
+                    fixed (byte* data = extraData.Span)
                     {
-                        case AVCodecID.AV_CODEC_ID_HEVC:
-                            {
-                                // H.265 전용 플래그 설정
-                                //codecContext->flags |= ffmpeg.AV_CODEC_FLAG_OUTPUT_CORRUPT;  // 손상된 프레임도 출력 (초기 화질 문제 완화)
-                                //codecContext->flags2 |= ffmpeg.AV_CODEC_FLAG2_SHOW_ALL;     // 모든 프레임 표시
-                                //codecContext->flags2 |= ffmpeg.AV_CODEC_FLAG2_FAST;         // 빠른 디코딩 우선
-                                _codecContext->flags |= ffmpeg.AV_CODEC_FLAG_LOW_DELAY;
-
-                                // H.265는 프레임 레벨 병렬처리가 효과적
-                                _codecContext->thread_type = ffmpeg.FF_THREAD_FRAME;
-                                _codecContext->thread_count = Math.Min(4, Environment.ProcessorCount); // H.265는 4개 이하가 효율적
-
-                                // H.265 전용 지연 시간 최적화
-                                _codecContext->delay = 0;
-                                _codecContext->has_b_frames = 0; // B-frame 비활성화로 지연 감소
-
-                                // H.265 전용 옵션
-                                ffmpeg.av_dict_set(&options, "threads", "4", 0);
-
-                                // H.265 최적 스레드 수
-                                //ffmpeg.av_dict_set(&options, "strict", "experimental", 0); // 실험적 기능 허용
-                                //ffmpeg.av_dict_set(&options, "tune", "zerolatency", 0);    // 제로 지연 튜닝
-                                //ffmpeg.av_dict_set(&options, "preset", "ultrafast", 0);    // 초고속 프리셋
-                                //ffmpeg.av_dict_set(&options, "profile", "main", 0);        // Main 프로파일 강제 (Main10 대신)
-
-                                //// H.265 디코딩 품질 개선
-                                //ffmpeg.av_dict_set(&options, "apply_defdispwin", "1", 0);  // 기본 디스플레이 윈도우 적용
-                                //ffmpeg.av_dict_set(&options, "strict_std_compliance", "0", 0); // 표준 준수 완화
-                            }
-                            break;
-                        case AVCodecID.AV_CODEC_ID_AV1:
-                            {
-                                _codecContext->thread_type = ffmpeg.FF_THREAD_FRAME;
-                                _codecContext->thread_count = Math.Min(8, Environment.ProcessorCount);
-
-                                string? decoder = Marshal.PtrToStringAnsi((IntPtr)_codec->name);
-
-                                if (decoder!.Contains("dav1d"))
-                                {
-                                    // dav1d 디코더 옵션
-                                    ffmpeg.av_dict_set(&options, "threads", "8", 0);
-                                    ffmpeg.av_dict_set(&options, "tilethreads", "2", 0);
-                                    ffmpeg.av_dict_set(&options, "framethreads", "4", 0);
-                                    ffmpeg.av_dict_set(&options, "fast", "1", 0);   // dav1d의 fast-decode
-                                }
-                                else if (decoder.Contains("aom") || decoder.Contains("libaom"))
-                                {
-                                    // libaom-av1 옵션
-                                    ffmpeg.av_dict_set(&options, "threads", "8", 0);
-                                    ffmpeg.av_dict_set(&options, "row-mt", "1", 0);
-                                    ffmpeg.av_dict_set(&options, "tile_threads", "2", 0);
-                                    ffmpeg.av_dict_set(&options, "cpu-used", "8", 0);
-                                }
-                                else
-                                {
-                                    // fallback (FFmpeg 내부 AV1 디코더)
-                                    ffmpeg.av_dict_set(&options, "threads", "4", 0);
-                                }
-                            }
-                            break;
-                        case AVCodecID.AV_CODEC_ID_H264:
-                            {
-                                // H.264 최적화
-                                _codecContext->flags |= ffmpeg.AV_CODEC_FLAG_LOW_DELAY;
-                                _codecContext->flags2 |= ffmpeg.AV_CODEC_FLAG2_FAST;
-                                _codecContext->thread_type = ffmpeg.FF_THREAD_FRAME;
-                                _codecContext->thread_count = Math.Max(1, Environment.ProcessorCount);
-
-                                // H.264 전용 옵션
-                                ffmpeg.av_dict_set(&options, "threads", "auto", 0);        // H.264는 자동 스레드 최적화
-                                ffmpeg.av_dict_set(&options, "low_delay", "1", 0);         // 낮은 지연 시간
-                            }
-                            break;
-                    }
-
-                    if (_logger.IsEnabled(LogLevel.Debug))
-                        _logger.LogDebug("[VideoDecoderInit] Codec open started. Codec={Codec}, ThreadCount={ThreadCount}, ThreadID={ThreadID}.",
-                            codecID, _codecContext->thread_count, Environment.CurrentManagedThreadId);
-                    if (ffmpeg.avcodec_open2(_codecContext, _codec, &options) < 0)
-                        throw new Exception("Failed to open the video codec.");
-                    if (_logger.IsEnabled(LogLevel.Debug))
-                        _logger.LogDebug("[VideoDecoderInit] Codec open completed. Codec={Codec}, ThreadCount={ThreadCount}, ThreadID={ThreadID}.",
-                            codecID, _codecContext->thread_count, Environment.CurrentManagedThreadId);
-
-                    if (options != null)
-                        ffmpeg.av_dict_free(&options);
-                }
-
-                if (hwDeviceType == AVHWDeviceType.AV_HWDEVICE_TYPE_CUDA && !FFmpegHelper.IsCUDAInstalled())
-                    hwDeviceType = AVHWDeviceType.AV_HWDEVICE_TYPE_DXVA2;
-                if (hwDeviceType == AVHWDeviceType.AV_HWDEVICE_TYPE_DXVA2 && !FFmpegHelper.IsDirectXInstalled())
-                    hwDeviceType = AVHWDeviceType.AV_HWDEVICE_TYPE_D3D11VA;
-                if (hwDeviceType == AVHWDeviceType.AV_HWDEVICE_TYPE_D3D11VA && !FFmpegHelper.IsDirectXInstalled())
-                    hwDeviceType = AVHWDeviceType.AV_HWDEVICE_TYPE_NONE;
-
-                //if (hwDeviceType == AVHWDeviceType.AV_HWDEVICE_TYPE_CUDA)
-                //{
-                //    if (!FFmpegHelper.IsCUDAInstalled())
-                //        hwDeviceType = AVHWDeviceType.AV_HWDEVICE_TYPE_DXVA2;
-                //}
-
-                //if (hwDeviceType == AVHWDeviceType.AV_HWDEVICE_TYPE_DXVA2)
-                //{
-                //    if (!FFmpegHelper.IsDirectXInstalled())
-                //        hwDeviceType = AVHWDeviceType.AV_HWDEVICE_TYPE_NONE;
-                //}
-
-
-                if (hwDeviceType != AVHWDeviceType.AV_HWDEVICE_TYPE_NONE)
-                {
-                    unsafe
-                    {
-                        if (_logger.IsEnabled(LogLevel.Debug))
-                            _logger.LogDebug("[VideoDecoderInit] Hardware device creation started. Hardware={Hardware}, ThreadID={ThreadID}.",
-                                hwDeviceType, Environment.CurrentManagedThreadId);
-                        int hardwareResult = ffmpeg.av_hwdevice_ctx_create(&_codecContext->hw_device_ctx, hwDeviceType, null, null, 0);
-                        if (_logger.IsEnabled(LogLevel.Debug))
-                            _logger.LogDebug("[VideoDecoderInit] Hardware device creation completed. Hardware={Hardware}, Result={Result}, ThreadID={ThreadID}.",
-                                hwDeviceType, hardwareResult, Environment.CurrentManagedThreadId);
-                        if (hardwareResult == 0)
-                            _hwDeviceType = hwDeviceType;
-
-                        for (int i = 0; i < 64; i++)
+                        int result = Set_video_decoder_extradata((IntPtr)data, extraData.Length, codecID);
+                        if (result < 0 && _hwDeviceType != AVHWDeviceType.AV_HWDEVICE_TYPE_NONE)
                         {
-                            AVCodecHWConfig* config = ffmpeg.avcodec_get_hw_config(_codec, i);
-                            if (config == null)
-                                break;
-                            if (config->device_type == hwDeviceType)
-                            {
-                                _hwPixFmt = config->pix_fmt;
-                                break;
-                            }
+                            _logger.LogWarning("Hardware video decoder initialization failed. Falling back to software. Codec={Codec}, Hardware={Hardware}, Result={Result}.",
+                                codecID, _hwDeviceType, result);
+                            _hwDeviceType = AVHWDeviceType.AV_HWDEVICE_TYPE_NONE;
+                            result = Set_video_decoder_extradata((IntPtr)data, extraData.Length, codecID);
                         }
-
-
-                        //for (int i = 0; ; i++)
-                        //{
-                        //    AVCodecHWConfig* config = ffmpeg.avcodec_get_hw_config(codec, i);
-                        //    if (config == null)
-                        //    {
-                        //        string decoderName = Marshal.PtrToStringUTF8(new IntPtr(codec->name));
-                        //        Console.WriteLine($"Decoder {decoderName} does not support device type {ffmpeg.av_hwdevice_get_type_name(hwDeviceType)}");
-                        //        break;
-                        //    }
-
-                        //    if ((config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) == AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX &&
-                        //            config->device_type == hwDeviceType)
-                        //    {
-                        //        hwPixFmt = config->pix_fmt;
-                        //        break;
-                        //    }
-                        //}
+                        if (result < 0)
+                            throw new InvalidOperationException("Failed to initialize the video decoder.");
                     }
                 }
-
-                if (CodecID == AVCodecID.AV_CODEC_ID_MJPEG)
-                {
-                    _isDecodedFirstKeyFrame = true;
-                }
-
+                _extraData = extraData.ToArray();
+                _isDecodedFirstKeyFrame = codecID == AVCodecID.AV_CODEC_ID_MJPEG;
                 this.PropertyChanged += FFmpegVideoDecoder_PropertyChanged;
                 if (_logger.IsEnabled(LogLevel.Debug))
                     _logger.LogDebug("[VideoDecoderInit] Native constructor completed. Codec={Codec}, Hardware={Hardware}, ThreadID={ThreadID}.",
@@ -494,58 +350,210 @@ namespace OPNX.Lib.Media.FFMpeg
             }
         }
 
-        private unsafe int Set_video_decoder_extradata(IntPtr extradata, int extradataLength)
+        private unsafe int Set_video_decoder_extradata(IntPtr extradata, int extradataLength, AVCodecID codecID)
         {
+            AVCodecContext* context = null;
+            AVDictionary* options = null;
             try
             {
-                if (_codecContext != null)
+                AVCodec* codec = ffmpeg.avcodec_find_decoder(codecID);
+                if (codec == null) return -1;
+                context = ffmpeg.avcodec_alloc_context3(codec);
+                if (context == null) return -4;
+                context->err_recognition = ffmpeg.AV_EF_IGNORE_ERR;
+                if (extradataLength > 0)
                 {
-                    var codecContext = _codecContext;
-                    ffmpeg.avcodec_free_context(&codecContext);
-                    _codecContext = null;
+                    context->extradata = (byte*)ffmpeg.av_mallocz((ulong)(extradataLength + ffmpeg.AV_INPUT_BUFFER_PADDING_SIZE));
+                    if (context->extradata == null) return -2;
+                    new ReadOnlySpan<byte>((void*)extradata, extradataLength).CopyTo(new Span<byte>(context->extradata, extradataLength));
+                    context->extradata_size = extradataLength;
                 }
-
-                byte* newExtradata = (byte*)ffmpeg.av_malloc((ulong)(extradataLength + ffmpeg.AV_INPUT_BUFFER_PADDING_SIZE));
-                if (newExtradata == null)
-                    return -2;
-
-                //Unsafe.CopyBlockUnaligned(newExtradata, (void*)extradata, (uint)extradataLength);                
-                //Buffer.MemoryCopy((byte*)extradata, newExtradata, extradataLength, extradataLength);
-                Win32.MemCopy((IntPtr)newExtradata, (IntPtr)extradata, (UIntPtr)extradataLength);
-                //Unsafe.CopyBlock(newExtradata, (void*)extradata, (uint)extradataLength);
-
-                _codecContext = ffmpeg.avcodec_alloc_context3(_codec);
-                if (_codecContext == null)
+                AVPixelFormat hwPixelFormat = AVPixelFormat.AV_PIX_FMT_NONE;
+                if (_hwDeviceType != AVHWDeviceType.AV_HWDEVICE_TYPE_NONE)
                 {
-                    ffmpeg.av_free(newExtradata);
-                    return -4;
+                    for (int index = 0; ; index++)
+                    {
+                        AVCodecHWConfig* config = ffmpeg.avcodec_get_hw_config(codec, index);
+                        if (config == null) break;
+                        if (config->device_type != _hwDeviceType || (config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) == 0) continue;
+                        int hardwareResult = ffmpeg.av_hwdevice_ctx_create(&context->hw_device_ctx, _hwDeviceType, null, null, 0);
+                        if (hardwareResult < 0) return hardwareResult;
+                        hwPixelFormat = config->pix_fmt;
+                        context->get_format = (AVCodecContext_get_format_func)Get_hw_format;
+                        break;
+                    }
                 }
+                // 공통 옵션
+                ffmpeg.av_dict_set(&options, "refcounted_frames", "1", 0);      // AVFrame 참조 기반 관리
+                ffmpeg.av_dict_set(&options, "flags2", "+fast", 0);            // 디코딩 속도 우선
+                ffmpeg.av_opt_set_int(context->priv_data, "err_detect", 0, 0);
 
-                _codecContext->extradata = newExtradata;
-                _codecContext->extradata_size = extradataLength;
-
-                switch (_hwDeviceType)
+                switch (codec->id)
                 {
-                    case AVHWDeviceType.AV_HWDEVICE_TYPE_CUDA:
-                    case AVHWDeviceType.AV_HWDEVICE_TYPE_DXVA2:
-                        ffmpeg.av_hwdevice_ctx_create(&_codecContext->hw_device_ctx, _hwDeviceType, null, null, 0).ThrowExceptionIfError();
-                        _codecContext->get_format = (AVCodecContext_get_format_func)Get_hw_format;
+                    case AVCodecID.AV_CODEC_ID_HEVC:
+                        {
+                            // H.265 전용 플래그 설정
+                            //codecContext->flags |= ffmpeg.AV_CODEC_FLAG_OUTPUT_CORRUPT;  // 손상된 프레임도 출력 (초기 화질 문제 완화)
+                            //codecContext->flags2 |= ffmpeg.AV_CODEC_FLAG2_SHOW_ALL;     // 모든 프레임 표시
+                            //codecContext->flags2 |= ffmpeg.AV_CODEC_FLAG2_FAST;         // 빠른 디코딩 우선
+                            context->flags |= ffmpeg.AV_CODEC_FLAG_LOW_DELAY;
+
+                            // H.265는 프레임 레벨 병렬처리가 효과적
+                            context->thread_type = ffmpeg.FF_THREAD_FRAME;
+                            context->thread_count = Math.Min(4, Environment.ProcessorCount); // H.265는 4개 이하가 효율적
+
+                            // H.265 전용 지연 시간 최적화
+                            context->delay = 0;
+                            context->has_b_frames = 0; // B-frame 비활성화로 지연 감소
+
+                            // H.265 전용 옵션
+                            ffmpeg.av_dict_set(&options, "threads", "4", 0);
+
+                            // H.265 최적 스레드 수
+                            //ffmpeg.av_dict_set(&options, "strict", "experimental", 0); // 실험적 기능 허용
+                            //ffmpeg.av_dict_set(&options, "tune", "zerolatency", 0);    // 제로 지연 튜닝
+                            //ffmpeg.av_dict_set(&options, "preset", "ultrafast", 0);    // 초고속 프리셋
+                            //ffmpeg.av_dict_set(&options, "profile", "main", 0);        // Main 프로파일 강제 (Main10 대신)
+
+                            //// H.265 디코딩 품질 개선
+                            //ffmpeg.av_dict_set(&options, "apply_defdispwin", "1", 0);  // 기본 디스플레이 윈도우 적용
+                            //ffmpeg.av_dict_set(&options, "strict_std_compliance", "0", 0); // 표준 준수 완화
+                        }
+                        break;
+                    case AVCodecID.AV_CODEC_ID_AV1:
+                        {
+                            context->thread_type = ffmpeg.FF_THREAD_FRAME;
+                            context->thread_count = Math.Min(8, Environment.ProcessorCount);
+
+                            string? decoder = Marshal.PtrToStringAnsi((IntPtr)codec->name);
+
+                            if (decoder!.Contains("dav1d"))
+                            {
+                                // dav1d 디코더 옵션
+                                ffmpeg.av_dict_set(&options, "threads", "8", 0);
+                                ffmpeg.av_dict_set(&options, "tilethreads", "2", 0);
+                                ffmpeg.av_dict_set(&options, "framethreads", "4", 0);
+                                ffmpeg.av_dict_set(&options, "fast", "1", 0);   // dav1d의 fast-decode
+                            }
+                            else if (decoder.Contains("aom") || decoder.Contains("libaom"))
+                            {
+                                // libaom-av1 옵션
+                                ffmpeg.av_dict_set(&options, "threads", "8", 0);
+                                ffmpeg.av_dict_set(&options, "row-mt", "1", 0);
+                                ffmpeg.av_dict_set(&options, "tile_threads", "2", 0);
+                                ffmpeg.av_dict_set(&options, "cpu-used", "8", 0);
+                            }
+                            else
+                            {
+                                // fallback (FFmpeg 내부 AV1 디코더)
+                                ffmpeg.av_dict_set(&options, "threads", "4", 0);
+                            }
+                        }
+                        break;
+                    case AVCodecID.AV_CODEC_ID_H264:
+                        {
+                            // H.264 최적화
+                            context->flags |= ffmpeg.AV_CODEC_FLAG_LOW_DELAY;
+                            context->flags2 |= ffmpeg.AV_CODEC_FLAG2_FAST;
+                            context->thread_type = ffmpeg.FF_THREAD_FRAME;
+                            context->thread_count = Math.Max(1, Environment.ProcessorCount);
+
+                            // H.264 전용 옵션
+                            ffmpeg.av_dict_set(&options, "threads", "auto", 0);        // H.264는 자동 스레드 최적화
+                            ffmpeg.av_dict_set(&options, "low_delay", "1", 0);         // 낮은 지연 시간
+                        }
                         break;
                 }
-
-                if (ffmpeg.avcodec_open2(_codecContext, _codec, null) < 0)
-                {
-                    ffmpeg.av_free(newExtradata);
-                    return -3;
-                }
+                if (_logger.IsEnabled(LogLevel.Debug))
+                    _logger.LogDebug("[VideoDecoderInit] Codec open started. Codec={Codec}, ThreadCount={ThreadCount}, ThreadID={ThreadID}.",
+                        codecID, context->thread_count, Environment.CurrentManagedThreadId);
+                int result = ffmpeg.avcodec_open2(context, codec, &options);
+                if (result < 0) return result;
+                if (_logger.IsEnabled(LogLevel.Debug))
+                    _logger.LogDebug("[VideoDecoderInit] Codec open completed. Codec={Codec}, ThreadCount={ThreadCount}, ThreadID={ThreadID}.",
+                        codecID, context->thread_count, Environment.CurrentManagedThreadId);
+                var previous = _codecContext;
+                _codecContext = context;
+                context = null;
+                _codec = codec;
+                _hwPixFmt = hwPixelFormat;
+                ffmpeg.avcodec_free_context(&previous);
+                ffmpeg.av_frame_unref(_decodedFrame);
+                ffmpeg.av_frame_unref(_convertedFrame);
+                if (_hwDecodedFrame != null) ffmpeg.av_frame_unref(_hwDecodedFrame);
+                _converter?.Dispose();
+                _converter = null;
+                _filter?.Dispose();
+                _filter = null;
+                return 0;
             }
-            catch (Exception ex)
+            catch (Exception error)
             {
-                _logger.LogError(ex, "{Message}", ex.Message);
-                return -99; // 예외 코드 반환
+                _logger.LogError(error, "Failed to update video decoder. Codec={Codec}.", codecID);
+                return -99;
             }
+            finally
+            {
+                ffmpeg.av_dict_free(&options);
+                if (context != null) ffmpeg.avcodec_free_context(&context);
+            }
+        }
 
-            return 0;
+        private unsafe bool PrepareDecoder(RawVideoFrame frame)
+        {
+            AVCodecID codecID = FFmpegHelper.GetCodecIDFromName(frame.Codec);
+            if (codecID == AVCodecID.AV_CODEC_ID_NONE) return false;
+            if (_pendingCodecID != codecID)
+            {
+                _pendingParameterSets.Clear();
+                _pendingCodecID = codecID;
+            }
+            if (frame.FrameData.IsEmpty)
+            {
+                if (!frame.ParameterSets.IsEmpty) _pendingParameterSets.Add(frame.ParameterSets.ToArray());
+                return false;
+            }
+            ReadOnlySpan<byte> parameterSets = frame.ParameterSets.Span;
+            byte[]? rented = null;
+            try
+            {
+                if (parameterSets.IsEmpty && _pendingParameterSets.Count > 0)
+                {
+                    int length = 0;
+                    foreach (var parameterSet in _pendingParameterSets) length = checked(length + parameterSet.Length);
+                    byte[] combined = length <= _tempBuffer.Length ? _tempBuffer : rented = System.Buffers.ArrayPool<byte>.Shared.Rent(length);
+                    int offset = 0;
+                    foreach (var parameterSet in _pendingParameterSets)
+                    {
+                        parameterSet.Span.CopyTo(combined.AsSpan(offset));
+                        offset += parameterSet.Length;
+                    }
+                    parameterSets = combined.AsSpan(0, length);
+                }
+                bool codecChanged = _codec == null || _codec->id != codecID;
+                if (codecChanged || (!parameterSets.IsEmpty && !parameterSets.SequenceEqual(_extraData)))
+                {
+                    if (!frame.IsKeyFrame) return false;
+                    fixed (byte* data = parameterSets)
+                    {
+                        if (Set_video_decoder_extradata((IntPtr)data, parameterSets.Length, codecID) < 0) return false;
+                    }
+                    _extraData = parameterSets.ToArray();
+                    _isDecodedFirstKeyFrame = codecID == AVCodecID.AV_CODEC_ID_MJPEG;
+                }
+                if (!_isDecodedFirstKeyFrame)
+                {
+                    if (!frame.IsKeyFrame || (codecID is AVCodecID.AV_CODEC_ID_H264 or AVCodecID.AV_CODEC_ID_HEVC && _extraData.Length == 0)) return false;
+                    if (frame is RawH265IFrame h265 && !h265.HasValidParameterSets) return false;
+                    _isDecodedFirstKeyFrame = true;
+                }
+                return _codecContext != null;
+            }
+            finally
+            {
+                if (rented != null) System.Buffers.ArrayPool<byte>.Shared.Return(rented);
+                _pendingParameterSets.Clear();
+            }
         }
 
         //private unsafe int set_video_decoder_extradata(IntPtr extradata, int extradataLength)
@@ -650,6 +658,8 @@ namespace OPNX.Lib.Media.FFMpeg
             }
 
             bool requiresNewConverter = _converter == null ||
+                                   _converterSource.Size != new Size(srcFrame->width, srcFrame->height) ||
+                                   _converterSource.Format != (AVPixelFormat)srcFrame->format ||
                                    (targetSize != Size.Empty && targetSize != _converter.DstSize) ||
                                    (targetPixelFormat != AVPixelFormat.AV_PIX_FMT_NONE && targetPixelFormat != _converter.DstFixFmt);
 
@@ -660,9 +670,8 @@ namespace OPNX.Lib.Media.FFMpeg
                 _converter = new FFmpegVideoConverter(new Size(srcFrame->width, srcFrame->height), (AVPixelFormat)srcFrame->format,
                     targetSize == Size.Empty ? new Size(srcFrame->width, srcFrame->height) : targetSize,
                     targetPixelFormat == AVPixelFormat.AV_PIX_FMT_NONE ? (AVPixelFormat)srcFrame->format : targetPixelFormat);
+                _converterSource = (new Size(srcFrame->width, srcFrame->height), (AVPixelFormat)srcFrame->format);
             }
-
-            ffmpeg.av_frame_unref(_convertedFrame);
 
             try
             {
@@ -693,11 +702,13 @@ namespace OPNX.Lib.Media.FFMpeg
         private unsafe AVFrame* GetSourceFrame()
         {
             AVFrame* resultFrame = null;
+            if (_decodedFrame->hw_frames_ctx == null) return _decodedFrame;
 
             switch (_hwDeviceType)
             {
                 case AVHWDeviceType.AV_HWDEVICE_TYPE_CUDA:
                 case AVHWDeviceType.AV_HWDEVICE_TYPE_DXVA2:
+                case AVHWDeviceType.AV_HWDEVICE_TYPE_D3D11VA:
                     {
                         if (_hwDecodedFrame == null)
                             _hwDecodedFrame = ffmpeg.av_frame_alloc();
@@ -770,84 +781,7 @@ namespace OPNX.Lib.Media.FFMpeg
             if (IsDisposed)
                 return null;
 
-            if (rawVideoFrame.FrameData.IsEmpty)
-            {
-                _pendingParameterSets.Add(rawVideoFrame.ParameterSets);
-                return null;
-            }
-
-            var parameterSets = rawVideoFrame.ParameterSets;
-            int parameterSetsLength = parameterSets.Length;
-
-            // 파라미터 세트 처리 최적화
-            if (parameterSetsLength > 0 && _extraDataLength != parameterSetsLength)
-            {
-                _extraDataLength = parameterSetsLength;
-                fixed (byte* ptr = parameterSets.Span)
-                {
-                    Set_video_decoder_extradata((IntPtr)ptr, _extraDataLength);
-                }
-
-                ffmpeg.avcodec_flush_buffers(_codecContext);
-            }
-
-            // 첫 번째 키프레임 처리 최적화
-            if (!_isDecodedFirstKeyFrame)
-            {
-                if (!rawVideoFrame.IsKeyFrame || _extraDataLength == 0)
-                    return null;
-
-                if (rawVideoFrame is RawH265IFrame h265 && !h265.HasValidParameterSets)
-                    return null;
-
-                _isDecodedFirstKeyFrame = true;
-            }
-
-            // 펜딩 파라미터 세트 처리 최적화
-            int pendingCount = _pendingParameterSets.Count;
-            if (pendingCount > 0)
-            {
-                // 총 길이 계산 최적화
-                int totalLength = 0;
-                var pendingSpan = CollectionsMarshal.AsSpan(_pendingParameterSets);
-
-                for (int i = 0; i < pendingCount; i++)
-                {
-                    totalLength += pendingSpan[i].Length;
-                }
-
-                // 작은 버퍼는 스택 할당 사용, 큰 버퍼는 ArrayPool 사용
-                byte[] combined = totalLength <= _tempBuffer.Length ? _tempBuffer : System.Buffers.ArrayPool<byte>.Shared.Rent(totalLength);
-
-                try
-                {
-                    int offset = 0;
-                    for (int i = 0; i < pendingCount; i++)
-                    {
-                        var ps = pendingSpan[i];
-                        ps.Span.CopyTo(combined.AsSpan(offset, ps.Length));
-                        offset += ps.Length;
-                    }
-
-                    if (_extraDataLength != totalLength)
-                    {
-                        _extraDataLength = totalLength;
-                        fixed (byte* ptr = combined)
-                        {
-                            Set_video_decoder_extradata((IntPtr)ptr, _extraDataLength);
-                        }
-
-                        ffmpeg.avcodec_flush_buffers(_codecContext);
-                    }
-                }
-                finally
-                {
-                    if (totalLength > _tempBuffer.Length)
-                        System.Buffers.ArrayPool<byte>.Shared.Return(combined);
-
-                    _pendingParameterSets.Clear();
-                }
-            }
+            if (!PrepareDecoder(rawVideoFrame)) return null;
 
             try
             {
@@ -865,10 +799,9 @@ namespace OPNX.Lib.Media.FFMpeg
                     _packet->pts = timestamp;
                     _packet->dts = timestamp;
                     _packet->flags = flags;
+                    if (ffmpeg.avcodec_send_packet(_codecContext, _packet) != 0)
+                        return null;
                 }
-
-                if (ffmpeg.avcodec_send_packet(_codecContext, _packet) != 0)
-                    return null;
 
                 ffmpeg.av_frame_unref(_decodedFrame);
 
@@ -911,84 +844,7 @@ namespace OPNX.Lib.Media.FFMpeg
             if (IsDisposed)
                 return false;
 
-            if (rawVideoFrame.FrameData.IsEmpty)
-            {
-                _pendingParameterSets.Add(rawVideoFrame.ParameterSets);
-                return false;
-            }
-
-            var parameterSets = rawVideoFrame.ParameterSets;
-            int parameterSetsLength = parameterSets.Length;
-
-            // 파라미터 세트 처리 최적화
-            if (parameterSetsLength > 0 && _extraDataLength != parameterSetsLength)
-            {
-                _extraDataLength = parameterSetsLength;
-                fixed (byte* ptr = parameterSets.Span)
-                {
-                    Set_video_decoder_extradata((IntPtr)ptr, _extraDataLength);
-                }
-
-                ffmpeg.avcodec_flush_buffers(_codecContext);
-            }
-
-            // 첫 번째 키프레임 처리 최적화
-            if (!_isDecodedFirstKeyFrame)
-            {
-                if (!rawVideoFrame.IsKeyFrame || _extraDataLength == 0)
-                    return false;
-
-                if (rawVideoFrame is RawH265IFrame h265 && !h265.HasValidParameterSets)
-                    return false;
-
-                _isDecodedFirstKeyFrame = true;
-            }
-
-            // 펜딩 파라미터 세트 처리 최적화
-            int pendingCount = _pendingParameterSets.Count;
-            if (pendingCount > 0)
-            {
-                // 총 길이 계산 최적화
-                int totalLength = 0;
-                var pendingSpan = CollectionsMarshal.AsSpan(_pendingParameterSets);
-
-                for (int i = 0; i < pendingCount; i++)
-                {
-                    totalLength += pendingSpan[i].Length;
-                }
-
-                // 작은 버퍼는 스택 할당 사용, 큰 버퍼는 ArrayPool 사용
-                byte[] combined = totalLength <= _tempBuffer.Length ? _tempBuffer : System.Buffers.ArrayPool<byte>.Shared.Rent(totalLength);
-
-                try
-                {
-                    int offset = 0;
-                    for (int i = 0; i < pendingCount; i++)
-                    {
-                        var ps = pendingSpan[i];
-                        ps.Span.CopyTo(combined.AsSpan(offset, ps.Length));
-                        offset += ps.Length;
-                    }
-
-                    if (_extraDataLength != totalLength)
-                    {
-                        _extraDataLength = totalLength;
-                        fixed (byte* ptr = combined)
-                        {
-                            Set_video_decoder_extradata((IntPtr)ptr, _extraDataLength);
-                        }
-
-                        ffmpeg.avcodec_flush_buffers(_codecContext);
-                    }
-                }
-                finally
-                {
-                    if (totalLength > _tempBuffer.Length)
-                        System.Buffers.ArrayPool<byte>.Shared.Return(combined);
-
-                    _pendingParameterSets.Clear();
-                }
-            }
+            if (!PrepareDecoder(rawVideoFrame)) return false;
 
             try
             {
@@ -1006,10 +862,9 @@ namespace OPNX.Lib.Media.FFMpeg
                     _packet->pts = timestamp;
                     _packet->dts = timestamp;
                     _packet->flags = flags;
+                    if (ffmpeg.avcodec_send_packet(_codecContext, _packet) != 0)
+                        return false;
                 }
-
-                if (ffmpeg.avcodec_send_packet(_codecContext, _packet) != 0)
-                    return false;
 
                 ffmpeg.av_frame_unref(_decodedFrame);
 

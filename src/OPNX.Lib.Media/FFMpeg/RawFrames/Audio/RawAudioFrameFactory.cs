@@ -47,8 +47,8 @@
             return codec.ToUpperInvariant() switch
             {
                 "AAC" => new RawAACFrame(timeStamp, frameBytes, GetAacConfig(data)),
-                "PCMA" => new RawG711AFrame(timeStamp, frameBytes),
-                "PCMU" => new RawG711UFrame(timeStamp, frameBytes),
+                "PCMA" => new RawG711AFrame(timeStamp, frameBytes) { SampleRate = sampleRate > 0 ? sampleRate : 8000, Channels = channels > 0 ? channels : 1 },
+                "PCMU" => new RawG711UFrame(timeStamp, frameBytes) { SampleRate = sampleRate > 0 ? sampleRate : 8000, Channels = channels > 0 ? channels : 1 },
                 "G726" => new RawG726Frame(timeStamp, frameBytes, bitsPerSample),
                 "PCM" => new RawPCMFrame(timeStamp, frameBytes, sampleRate, bitsPerSample, channels),
                 _ => throw new NotSupportedException($"Unsupported audio codec: {codec}"),

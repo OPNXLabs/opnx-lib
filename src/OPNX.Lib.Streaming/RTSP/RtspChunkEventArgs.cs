@@ -1,5 +1,4 @@
 using OPNX.Lib.Streaming.RTSP.Messages;
-using System.Net.Sockets;
 
 namespace OPNX.Lib.Streaming.RTSP
 {

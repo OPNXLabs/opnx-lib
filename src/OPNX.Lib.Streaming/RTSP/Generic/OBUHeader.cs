@@ -1,5 +1,3 @@
-using OPNX.Lib.Common.Primitives.Media;
-
 namespace OPNX.Lib.Streaming.RTSP.Generic
 {
     public readonly struct OBUHeader(byte headerByte)

@@ -1,4 +1,3 @@
-using OPNX.Lib.Common.Primitives.Media;
 using System.Runtime.Serialization;
 
 namespace OPNX.Lib.Streaming.RTSP.Commons

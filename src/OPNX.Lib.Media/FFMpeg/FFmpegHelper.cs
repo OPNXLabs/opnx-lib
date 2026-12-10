@@ -856,6 +856,7 @@ namespace OPNX.Lib.Media.FFMpeg
                 "RAWVIDEO" => AVCodecID.AV_CODEC_ID_RAWVIDEO,
                 "PCMU" => AVCodecID.AV_CODEC_ID_PCM_MULAW,
                 "PCMA" => AVCodecID.AV_CODEC_ID_PCM_ALAW,
+                "G726" => AVCodecID.AV_CODEC_ID_ADPCM_G726,
                 "PCM" => AVCodecID.AV_CODEC_ID_PCM_S16LE,
                 "AAC" => AVCodecID.AV_CODEC_ID_AAC,
 

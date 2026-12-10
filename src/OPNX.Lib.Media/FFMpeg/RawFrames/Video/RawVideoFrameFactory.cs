@@ -1,4 +1,4 @@
-﻿using System.Buffers;
+using System.Buffers;
 
 namespace OPNX.Lib.Media.FFMpeg.RawFrames.Video
 {
@@ -23,97 +23,36 @@ namespace OPNX.Lib.Media.FFMpeg.RawFrames.Video
         #endregion
 
         #region Private / Protected Methods
-        // NAL 유닛 결합 로직을 공통 메서드로 분리
-        //[MethodImpl(MethodImplOptions.AggressiveInlining)]        
-        //private static void CombineNalUnits(IReadOnlyList<ReadOnlyMemory<byte>> nalUnits, byte[] buffer)
-        //{
-        //    int offset = 0;
-
-        //    for (int i = 0; i < nalUnits.Count; i++)
-        //    {
-        //        var nal = nalUnits[i];
-
-        //        // StartMarker 복사
-        //        StartMarkerArray.AsSpan().CopyTo(buffer.AsSpan(offset));
-        //        offset += StartMarkerLength;
-
-        //        // NAL 데이터 복사 - MemoryMarshal 최적화
-        //        if (MemoryMarshal.TryGetArray(nal, out ArraySegment<byte> segment))
-        //        {
-        //            // 배열 세그먼트인 경우 Buffer.BlockCopy 사용 (더 빠름)
-        //            Buffer.BlockCopy(segment.Array!, segment.Offset, buffer, offset, nal.Length);
-        //        }
-        //        else
-        //        {
-        //            // 일반적인 경우
-        //            //nal.Span.CopyTo(buffer.AsSpan(offset));
-        //            Unsafe.CopyBlockUnaligned(ref buffer[offset], ref MemoryMarshal.GetReference(nal.Span), (uint)nal.Length);
-        //        }
-        //        offset += nal.Length;
-        //    }
-        //}
-
-        //[MethodImpl(MethodImplOptions.AggressiveInlining)]
-        //private static unsafe void CombineNalUnits(IReadOnlyList<ReadOnlyMemory<byte>> nalUnits, byte[] buffer)
-        //{
-        //    int offset = 0;
-
-        //    fixed (byte* bufferPtr = buffer)
-        //    fixed (byte* startMarkerPtr = StartMarkerArray)
-        //    {
-        //        for (int i = 0; i < nalUnits.Count; i++)
-        //        {
-        //            var nal = nalUnits[i];
-
-        //            // StartMarker 복사 (보통 4바이트: 00 00 00 01)
-        //            Unsafe.CopyBlockUnaligned(bufferPtr + offset, startMarkerPtr, (uint)StartMarkerLength);
-        //            offset += StartMarkerLength;
-
-        //            // NAL Unit 복사
-        //            var span = nal.Span;
-        //            fixed (byte* srcPtr = &MemoryMarshal.GetReference(span))
-        //            {
-        //                Unsafe.CopyBlockUnaligned(bufferPtr + offset, srcPtr, (uint)span.Length);
-        //            }
-        //            offset += span.Length;
-        //        }
-        //    }
-        //}
-
-        private static void CombineNalUnits(List<ReadOnlyMemory<byte>> nalUnits, byte[] buffer)
+        private static void CopyNalUnit(ReadOnlyMemory<byte> nal, byte[] buffer, ref int offset)
         {
-            int offset = 0;
-
-            for (int i = 0; i < nalUnits.Count; i++)
-            {
-                // StartMarker 복사
-                StartMarkerArray.CopyTo(buffer, offset);
-                offset += StartMarkerLength;
-
-                // NAL Unit 복사
-                nalUnits[i].Span.CopyTo(buffer.AsSpan(offset));
-                offset += nalUnits[i].Length;
-            }
+            StartMarkerArray.AsSpan().CopyTo(buffer.AsSpan(offset));
+            offset += StartMarkerLength;
+            nal.Span.CopyTo(buffer.AsSpan(offset));
+            offset += nal.Length;
         }
 
-        // H264 처리 로직 분리
-        private RawVideoFrame? ProcessH264Frame(IEnumerable<ReadOnlyMemory<byte>> nalUnits, long timeStamp)
+        private static void CombineNalUnits(IReadOnlyList<ReadOnlyMemory<byte>> nalUnits, byte[] buffer)
+        {
+            int offset = 0;
+            for (int i = 0; i < nalUnits.Count; i++)
+                CopyNalUnit(nalUnits[i], buffer, ref offset);
+        }
+
+        private RawVideoFrame? ProcessH264Frame(IReadOnlyList<ReadOnlyMemory<byte>> nalUnits, long timeStamp)
         {
             ReadOnlyMemory<byte> spsNal = default;
             ReadOnlyMemory<byte> ppsNal = default;
             var frameNals = new List<ReadOnlyMemory<byte>>(2);
-
             int totalFrameLength = 0;
             bool isKeyFrame = false;
             bool hasParameterSets = false;
 
-            foreach (var nal in nalUnits)
+            for (int i = 0; i < nalUnits.Count; i++)
             {
+                var nal = nalUnits[i];
                 if (nal.IsEmpty) continue;
 
                 int nalType = nal.Span[0] & 0x1F;
-                int nalLength = StartMarkerLength + nal.Length;
-
                 switch (nalType)
                 {
                     case 7: // SPS
@@ -124,88 +63,75 @@ namespace OPNX.Lib.Media.FFMpeg.RawFrames.Video
                         ppsNal = nal;
                         hasParameterSets = true;
                         break;
-                    case 5: // IDR
-                        isKeyFrame = true;
-                        frameNals.Add(nal);
-                        totalFrameLength += nalLength;
-                        break;
-                    case 1: // P-frame or others
                     default:
+                        if (nalType == 5) isKeyFrame = true;
                         frameNals.Add(nal);
-                        totalFrameLength += nalLength;
+                        totalFrameLength = checked(totalFrameLength + StartMarkerLength + nal.Length);
                         break;
                 }
             }
 
-            // 캐시만 하고 종료 (프레임은 생성하지 않음)
-            if (frameNals.Count == 0 && hasParameterSets)
-            {
-                if (spsNal.Length > 0) cachedSPS = spsNal;
-                if (ppsNal.Length > 0) cachedPPS = ppsNal;
-                return null;
-            }
+            if (!spsNal.IsEmpty && !spsNal.Span.SequenceEqual(cachedSPS.Span))
+                cachedSPS = spsNal.ToArray();
+            if (!ppsNal.IsEmpty && !ppsNal.Span.SequenceEqual(cachedPPS.Span))
+                cachedPPS = ppsNal.ToArray();
 
-            // 프레임 데이터 결합
-            ReadOnlyMemory<byte> combinedFrameData = ReadOnlyMemory<byte>.Empty;
+            if (totalFrameLength == 0 && hasParameterSets) return null;
+
             byte[]? rentedFrameBuffer = null;
-            if (totalFrameLength > 0)
+            byte[]? rentedParamSetBuffer = null;
+            try
             {
-                //var buffer = new byte[totalFrameLength];
-                rentedFrameBuffer = ArrayPool<byte>.Shared.Rent(totalFrameLength);
-                CombineNalUnits(frameNals, rentedFrameBuffer);
-                combinedFrameData = new ReadOnlyMemory<byte>(rentedFrameBuffer, 0, totalFrameLength);
-            }
-
-            H264ParameterSets parameterSets;
-            ReadOnlyMemory<byte> combinedParameterSets;
-            byte[] rentedParamSetBuffer;
-
-            // SPS/PPS 세트 만들기
-            if (spsNal.Length > 0) cachedSPS = spsNal;
-            if (ppsNal.Length > 0) cachedPPS = ppsNal;
-
-            if (isKeyFrame && !cachedSPS.IsEmpty && !cachedPPS.IsEmpty)
-            {
-                var nalList = new List<ReadOnlyMemory<byte>> { cachedSPS, cachedPPS };
-                int paramSetLength = StartMarkerLength * 2 + cachedSPS.Length + cachedPPS.Length;
-
-                //var paramSetBuffer = new byte[paramSetLength];
-                rentedParamSetBuffer = ArrayPool<byte>.Shared.Rent(paramSetLength);
-                CombineNalUnits(nalList, rentedParamSetBuffer);
-                combinedParameterSets = new ReadOnlyMemory<byte>(rentedParamSetBuffer, 0, paramSetLength);
-
-                parameterSets = new H264ParameterSets
+                ReadOnlyMemory<byte> combinedFrameData = ReadOnlyMemory<byte>.Empty;
+                if (totalFrameLength > 0)
                 {
-                    SPS = cachedSPS,
-                    PPS = cachedPPS,
-                    Combined = combinedParameterSets
-                };
+                    rentedFrameBuffer = ArrayPool<byte>.Shared.Rent(totalFrameLength);
+                    CombineNalUnits(frameNals, rentedFrameBuffer);
+                    combinedFrameData = new ReadOnlyMemory<byte>(rentedFrameBuffer, 0, totalFrameLength);
+                }
 
-                return new RawH264IFrame(timeStamp, combinedFrameData, parameterSets, rentedFrameBuffer, rentedParamSetBuffer) { IsKeyFrame = true };
+                if (isKeyFrame && !cachedSPS.IsEmpty && !cachedPPS.IsEmpty)
+                {
+                    int paramSetLength = checked(StartMarkerLength * 2 + cachedSPS.Length + cachedPPS.Length);
+                    rentedParamSetBuffer = ArrayPool<byte>.Shared.Rent(paramSetLength);
+                    int offset = 0;
+                    CopyNalUnit(cachedSPS, rentedParamSetBuffer, ref offset);
+                    CopyNalUnit(cachedPPS, rentedParamSetBuffer, ref offset);
+                    var parameterSets = new H264ParameterSets
+                    {
+                        SPS = cachedSPS,
+                        PPS = cachedPPS,
+                        Combined = new ReadOnlyMemory<byte>(rentedParamSetBuffer, 0, paramSetLength)
+                    };
+                    return new RawH264IFrame(timeStamp, combinedFrameData, parameterSets, rentedFrameBuffer, rentedParamSetBuffer) { IsKeyFrame = true };
+                }
+
+                return new RawH264PFrame(timeStamp, combinedFrameData, rentedFrameBuffer);
             }
-
-            return new RawH264PFrame(timeStamp, combinedFrameData, rentedFrameBuffer);
+            catch
+            {
+                if (rentedParamSetBuffer != null) ArrayPool<byte>.Shared.Return(rentedParamSetBuffer);
+                if (rentedFrameBuffer != null) ArrayPool<byte>.Shared.Return(rentedFrameBuffer);
+                throw;
+            }
         }
 
-        // H265 처리 로직 분리        
-        private RawVideoFrame? ProcessH265Frame(IEnumerable<ReadOnlyMemory<byte>> nalUnits, long timeStamp)
+        private RawVideoFrame? ProcessH265Frame(IReadOnlyList<ReadOnlyMemory<byte>> nalUnits, long timeStamp)
         {
             ReadOnlyMemory<byte> vpsNal = default;
             ReadOnlyMemory<byte> spsNal = default;
             ReadOnlyMemory<byte> ppsNal = default;
             var frameNals = new List<ReadOnlyMemory<byte>>(2);
-
             int totalFrameLength = 0;
             bool isKeyFrame = false;
             bool hasParameterSets = false;
 
-            foreach (var nal in nalUnits)
+            for (int i = 0; i < nalUnits.Count; i++)
             {
+                var nal = nalUnits[i];
                 if (nal.IsEmpty) continue;
 
                 int nalType = (nal.Span[0] >> 1) & 0x3F;
-                int nalLength = StartMarkerLength + nal.Length;
-
                 switch (nalType)
                 {
                     case 32: // VPS
@@ -220,71 +146,61 @@ namespace OPNX.Lib.Media.FFMpeg.RawFrames.Video
                         ppsNal = nal;
                         hasParameterSets = true;
                         break;
-                    case 19:
-                    case 20: // IDR
-                        isKeyFrame = true;
-                        frameNals.Add(nal);
-                        totalFrameLength += nalLength;
-                        break;
                     default:
+                        if (nalType is 19 or 20) isKeyFrame = true;
                         frameNals.Add(nal);
-                        totalFrameLength += nalLength;
+                        totalFrameLength = checked(totalFrameLength + StartMarkerLength + nal.Length);
                         break;
                 }
             }
 
-            // 캐시만 하고 종료 (프레임은 생성하지 않음)
-            if (frameNals.Count == 0 && hasParameterSets)
-            {
-                if (vpsNal.Length > 0) cachedVPS = vpsNal;
-                if (spsNal.Length > 0) cachedSPS = spsNal;
-                if (ppsNal.Length > 0) cachedPPS = ppsNal;
-                return null;
-            }
+            if (!vpsNal.IsEmpty && !vpsNal.Span.SequenceEqual(cachedVPS.Span))
+                cachedVPS = vpsNal.ToArray();
+            if (!spsNal.IsEmpty && !spsNal.Span.SequenceEqual(cachedSPS.Span))
+                cachedSPS = spsNal.ToArray();
+            if (!ppsNal.IsEmpty && !ppsNal.Span.SequenceEqual(cachedPPS.Span))
+                cachedPPS = ppsNal.ToArray();
 
-            // 프레임 데이터 결합
-            ReadOnlyMemory<byte> combinedFrameData = ReadOnlyMemory<byte>.Empty;
+            if (totalFrameLength == 0 && hasParameterSets) return null;
+
             byte[]? rentedFrameBuffer = null;
-            if (totalFrameLength > 0)
+            byte[]? rentedParamSetBuffer = null;
+            try
             {
-                //var frameBuffer = new byte[totalFrameLength]; 
-                rentedFrameBuffer = ArrayPool<byte>.Shared.Rent(totalFrameLength);
-                CombineNalUnits(frameNals, rentedFrameBuffer);
-                combinedFrameData = new ReadOnlyMemory<byte>(rentedFrameBuffer, 0, totalFrameLength);
-            }
-
-            // 파라미터 세트 결합
-            H265ParameterSets parameterSets;
-            ReadOnlyMemory<byte> combinedParameterSets;
-            byte[] rentedParamSetBuffer;
-
-            // VPS/SPS/PPS 세트 만들기
-            if (vpsNal.Length > 0) cachedVPS = vpsNal;
-            if (spsNal.Length > 0) cachedSPS = spsNal;
-            if (ppsNal.Length > 0) cachedPPS = ppsNal;
-
-            if (isKeyFrame && cachedVPS.Length > 0 && cachedSPS.Length > 0 && cachedPPS.Length > 0)
-            {
-                var paramNals = new List<ReadOnlyMemory<byte>> { cachedVPS, cachedSPS, cachedPPS };
-                int totalParamSetLength = StartMarkerLength * 3 + cachedVPS.Length + cachedSPS.Length + cachedPPS.Length;
-
-                //var paramBuffer = new byte[totalParamSetLength];
-                rentedParamSetBuffer = ArrayPool<byte>.Shared.Rent(totalParamSetLength);
-                CombineNalUnits(paramNals, rentedParamSetBuffer);
-                combinedParameterSets = new ReadOnlyMemory<byte>(rentedParamSetBuffer, 0, totalParamSetLength);
-
-                parameterSets = new H265ParameterSets
+                ReadOnlyMemory<byte> combinedFrameData = ReadOnlyMemory<byte>.Empty;
+                if (totalFrameLength > 0)
                 {
-                    VPS = cachedVPS,
-                    SPS = cachedSPS,
-                    PPS = cachedPPS,
-                    Combined = combinedParameterSets
-                };
+                    rentedFrameBuffer = ArrayPool<byte>.Shared.Rent(totalFrameLength);
+                    CombineNalUnits(frameNals, rentedFrameBuffer);
+                    combinedFrameData = new ReadOnlyMemory<byte>(rentedFrameBuffer, 0, totalFrameLength);
+                }
 
-                return new RawH265IFrame(timeStamp, combinedFrameData, parameterSets, rentedFrameBuffer, rentedParamSetBuffer) { IsKeyFrame = true };
+                if (isKeyFrame && !cachedVPS.IsEmpty && !cachedSPS.IsEmpty && !cachedPPS.IsEmpty)
+                {
+                    int paramSetLength = checked(StartMarkerLength * 3 + cachedVPS.Length + cachedSPS.Length + cachedPPS.Length);
+                    rentedParamSetBuffer = ArrayPool<byte>.Shared.Rent(paramSetLength);
+                    int offset = 0;
+                    CopyNalUnit(cachedVPS, rentedParamSetBuffer, ref offset);
+                    CopyNalUnit(cachedSPS, rentedParamSetBuffer, ref offset);
+                    CopyNalUnit(cachedPPS, rentedParamSetBuffer, ref offset);
+                    var parameterSets = new H265ParameterSets
+                    {
+                        VPS = cachedVPS,
+                        SPS = cachedSPS,
+                        PPS = cachedPPS,
+                        Combined = new ReadOnlyMemory<byte>(rentedParamSetBuffer, 0, paramSetLength)
+                    };
+                    return new RawH265IFrame(timeStamp, combinedFrameData, parameterSets, rentedFrameBuffer, rentedParamSetBuffer) { IsKeyFrame = true };
+                }
+
+                return new RawH265PFrame(timeStamp, combinedFrameData, rentedFrameBuffer);
             }
-
-            return new RawH265PFrame(timeStamp, combinedFrameData, rentedFrameBuffer);
+            catch
+            {
+                if (rentedParamSetBuffer != null) ArrayPool<byte>.Shared.Return(rentedParamSetBuffer);
+                if (rentedFrameBuffer != null) ArrayPool<byte>.Shared.Return(rentedFrameBuffer);
+                throw;
+            }
         }
         #endregion
 
@@ -293,8 +209,7 @@ namespace OPNX.Lib.Media.FFMpeg.RawFrames.Video
         {
             if (string.IsNullOrWhiteSpace(codec))
                 throw new ArgumentException("Codec cannot be null or empty.", nameof(codec));
-            if (nalUnits == null || !nalUnits.Any())
-                throw new ArgumentException("NAL units cannot be null or empty.", nameof(nalUnits));
+            ArgumentNullException.ThrowIfNull(nalUnits);
 
             var nalUnitsList = nalUnits as IReadOnlyList<ReadOnlyMemory<byte>> ?? [.. nalUnits];
             if (nalUnitsList.Count == 0)

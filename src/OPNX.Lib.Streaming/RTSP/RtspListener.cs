@@ -8,7 +8,6 @@ using System.Diagnostics.Contracts;
 using System.IO.Pipelines;
 using System.Net;
 using System.Net.Sockets;
-using System.Runtime.InteropServices;
 using System.Text;
 
 namespace OPNX.Lib.Streaming.RTSP

@@ -43,7 +43,8 @@ namespace OPNX.Lib.Network.Protocol.HttpProxy
                 ConnectTimeout = _options.ConnectTimeout,
                 MaxResponseHeadersLength = (_options.MaximumHeaderBytes + 1023) / 1024,
                 ActivityHeadersPropagator = null
-            }) { Timeout = Timeout.InfiniteTimeSpan };
+            })
+            { Timeout = Timeout.InfiniteTimeSpan };
         }
         #endregion
 

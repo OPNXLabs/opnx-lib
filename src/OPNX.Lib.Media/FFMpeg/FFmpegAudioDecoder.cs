@@ -1,18 +1,16 @@
-﻿using FFmpeg.AutoGen;
+using FFmpeg.AutoGen;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OPNX.Lib.Common.LifeCycle;
-using OPNX.Lib.Common.Platform.Windows;
 using OPNX.Lib.Media.FFMpeg.EventHandlers;
 using OPNX.Lib.Media.FFMpeg.RawFrames.Audio;
-using System.Buffers;
 
 namespace OPNX.Lib.Media.FFMpeg
 {
     public sealed class FFmpegAudioDecoder : DisposableObject
     {
         #region Fields
-        private unsafe readonly AVCodec* _codec;
+        private unsafe AVCodec* _codec;
         //private unsafe readonly AVCodecParserContext* parser;
         private unsafe AVCodecContext* _codecContext = null;
 
@@ -20,11 +18,10 @@ namespace OPNX.Lib.Media.FFMpeg
         private unsafe AVFrame* _decodedFrame = ffmpeg.av_frame_alloc();
         private unsafe AVFrame* _convertedFrame = ffmpeg.av_frame_alloc();
 
-        private int _extraDataLength = 0;
+        private byte[] _extraData = [];
 
         private FFmpegAudioConverter? _converter = null;
 
-        private readonly ArrayPool<byte> _audioBufferPool = ArrayPool<byte>.Shared;
         private readonly ILogger _logger;
 
         //private byte[] pooledBuffer;
@@ -33,68 +30,23 @@ namespace OPNX.Lib.Media.FFMpeg
 
         #region Constructors
         public FFmpegAudioDecoder(AVCodecID codecID, ILogger? logger = null)
+            : this(codecID,
+                  codecID == AVCodecID.AV_CODEC_ID_PCM_S16LE ? 44100 : codecID == AVCodecID.AV_CODEC_ID_AAC ? 48000 : 8000,
+                  codecID is AVCodecID.AV_CODEC_ID_PCM_S16LE or AVCodecID.AV_CODEC_ID_AAC ? 2 : 1,
+                  logger: logger)
+        {
+        }
+
+        public FFmpegAudioDecoder(AVCodecID codecID, int sampleRate, int channels, int bitsPerSample = 0,
+            ReadOnlyMemory<byte> extraData = default, ILogger? logger = null)
         {
             _logger = logger ?? NullLogger.Instance;
 
-            try
+            unsafe
             {
-                unsafe
-                {
-                    _codec = ffmpeg.avcodec_find_decoder(codecID);
-                    if (_codec->id <= 0)
-                    {
-                        throw new Exception("Failed to find the audio codec.");
-                    }
-
-                    _codecContext = ffmpeg.avcodec_alloc_context3(_codec);
-                    ArgumentNullException.ThrowIfNull(_codecContext);
-
-                    _codecContext->codec_type = AVMediaType.AVMEDIA_TYPE_AUDIO;
-                    _codecContext->request_sample_fmt = AVSampleFormat.AV_SAMPLE_FMT_S16; // 일반적으로 S16 사용
-                    _codecContext->ch_layout = new AVChannelLayout();
-
-                    switch (codecID)
-                    {
-                        case AVCodecID.AV_CODEC_ID_PCM_MULAW:
-                        case AVCodecID.AV_CODEC_ID_PCM_ALAW:
-                            _codecContext->sample_rate = 8000;
-                            _codecContext->ch_layout.nb_channels = 1; // mono
-                            break;
-
-                        case AVCodecID.AV_CODEC_ID_PCM_S16LE:
-                            _codecContext->sample_rate = 44100; // 필요 시 조정
-                            _codecContext->ch_layout.nb_channels = 2; // stereo
-                            break;
-
-                        case AVCodecID.AV_CODEC_ID_AAC:
-                            _codecContext->sample_rate = 48000; // SDP/스트림에서 가져오는 게 가장 정확                            
-                            _codecContext->ch_layout.nb_channels = 2; // stereo 기본값
-
-                            //if (config != null && config.Length > 0)
-                            //{
-                            //    codecContext->extradata = (byte*)ffmpeg.av_malloc((nint)config.Length + ffmpeg.AV_INPUT_BUFFER_PADDING_SIZE);
-                            //    Marshal.Copy(config, 0, (IntPtr)codecContext->extradata, config.Length);
-                            //    codecContext->extradata_size = config.Length;
-                            //}
-                            break;
-                    }
-
-                    ffmpeg.av_channel_layout_default(&_codecContext->ch_layout, _codecContext->ch_layout.nb_channels);
-
-                    int ret = ffmpeg.avcodec_open2(_codecContext, _codec, null);
-                    if (ret < 0)
-                    {
-                        var _codecContect = _codecContext;
-                        ffmpeg.avcodec_free_context(&_codecContect);
-                        throw new ApplicationException($"Failed to open the codec. CodecID={codecID}, Error={FFmpegHelper.Av_strerror(ret)}.");
-                    }
-                }
+                if (Set_audio_decoder_extradata(extraData.Span, codecID, sampleRate, channels, bitsPerSample) < 0)
+                    _logger.LogError("Failed to initialize audio decoder. Codec={Codec}.", codecID);
             }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "{Message}", ex.Message);
-            }
-
         }
         #endregion
 
@@ -113,19 +65,39 @@ namespace OPNX.Lib.Media.FFMpeg
 
             try
             {
-                if (rawAudioFrame is RawAACFrame rawAACFrame)
+                AVCodecID codecID = rawAudioFrame switch
                 {
-                    var config = rawAACFrame.ConfigSegment;
-                    int configLength = config.Length;
-
-                    if (configLength > 0 && configLength != _extraDataLength)
+                    RawG711UFrame => AVCodecID.AV_CODEC_ID_PCM_MULAW,
+                    RawG711AFrame => AVCodecID.AV_CODEC_ID_PCM_ALAW,
+                    RawAACFrame => AVCodecID.AV_CODEC_ID_AAC,
+                    RawG726Frame => AVCodecID.AV_CODEC_ID_ADPCM_G726,
+                    RawPCMFrame pcm => pcm.BitsPerSample switch
                     {
-                        _extraDataLength = configLength;
-                        fixed (byte* configPtr = config.Span)
-                        {
-                            Set_audio_decoder_extradata((IntPtr)configPtr, _extraDataLength);
-                        }
-                    }
+                        8 => AVCodecID.AV_CODEC_ID_PCM_U8,
+                        16 => AVCodecID.AV_CODEC_ID_PCM_S16LE,
+                        24 => AVCodecID.AV_CODEC_ID_PCM_S24LE,
+                        32 => AVCodecID.AV_CODEC_ID_PCM_S32LE,
+                        _ => AVCodecID.AV_CODEC_ID_NONE
+                    },
+                    _ => _codec == null ? AVCodecID.AV_CODEC_ID_NONE : _codec->id
+                };
+                if (codecID == AVCodecID.AV_CODEC_ID_NONE) return false;
+                int sampleRate = rawAudioFrame switch { RawPCMFrame pcm => pcm.SampleRate, RawG711Frame g711 => g711.SampleRate, _ => 0 };
+                int channels = rawAudioFrame switch { RawPCMFrame pcm => pcm.Channels, RawG711Frame g711 => g711.Channels, _ => 0 };
+                int bitsPerSample = rawAudioFrame is RawG726Frame g726 ? g726.BitsPerCodedSample : rawAudioFrame is RawPCMFrame pcmFrame ? pcmFrame.BitsPerSample : 0;
+                ReadOnlySpan<byte> config = rawAudioFrame is RawAACFrame aac ? aac.ConfigSegment.Span : ReadOnlySpan<byte>.Empty;
+                bool codecChanged = _codec == null || _codec->id != codecID;
+                if (_codecContext == null || codecChanged ||
+                    (sampleRate > 0 && sampleRate != _codecContext->sample_rate) ||
+                    (channels > 0 && channels != _codecContext->ch_layout.nb_channels) ||
+                    (codecID == AVCodecID.AV_CODEC_ID_ADPCM_G726 && bitsPerSample != _codecContext->bits_per_coded_sample) ||
+                    (!config.IsEmpty && !config.SequenceEqual(_extraData)))
+                {
+                    if (config.IsEmpty && !codecChanged && codecID == AVCodecID.AV_CODEC_ID_AAC) config = _extraData;
+                    if (Set_audio_decoder_extradata(config, codecID,
+                        sampleRate > 0 ? sampleRate : codecID == AVCodecID.AV_CODEC_ID_AAC ? 48000 : 8000,
+                        channels > 0 ? channels : codecID == AVCodecID.AV_CODEC_ID_AAC ? 2 : 1, bitsPerSample) < 0)
+                        return false;
                 }
 
                 ReadOnlyMemory<byte> frameData = rawAudioFrame.FrameData;
@@ -248,61 +220,52 @@ namespace OPNX.Lib.Media.FFMpeg
         //    AudioFrameDecoded?.Invoke(this, new AudioFrameDecodedEventArgs(finalData, channels, sampleRate, pts));
         //}
 
-        private unsafe int Set_audio_decoder_extradata(IntPtr extradata, int extradataLength)
+        private unsafe int Set_audio_decoder_extradata(ReadOnlySpan<byte> config, AVCodecID codecID, int sampleRate, int channels, int bitsPerSample)
         {
+            AVCodecContext* context = null;
             try
             {
-                byte* newExtradata = null;
-
-                if (_codecContext->extradata == null || _codecContext->extradata_size < extradataLength)
+                AVCodec* codec = ffmpeg.avcodec_find_decoder(codecID);
+                if (codec == null || sampleRate <= 0 || channels <= 0) return -1;
+                context = ffmpeg.avcodec_alloc_context3(codec);
+                if (context == null) return -4;
+                context->codec_type = AVMediaType.AVMEDIA_TYPE_AUDIO;
+                context->request_sample_fmt = AVSampleFormat.AV_SAMPLE_FMT_S16;
+                context->sample_rate = sampleRate;
+                ffmpeg.av_channel_layout_default(&context->ch_layout, channels);
+                if (bitsPerSample > 0) context->bits_per_coded_sample = bitsPerSample;
+                if (codecID == AVCodecID.AV_CODEC_ID_ADPCM_G726) context->bit_rate = (long)sampleRate * channels * bitsPerSample;
+                if (!config.IsEmpty)
                 {
-                    if (_codecContext->extradata != null)
-                    {
-                        ffmpeg.av_free(_codecContext->extradata);
-                    }
-
-                    newExtradata = (byte*)ffmpeg.av_malloc((ulong)(extradataLength + ffmpeg.AV_INPUT_BUFFER_PADDING_SIZE));
-                    if (newExtradata == null)
-                    {
-                        return -2;
-                    }
+                    context->extradata = (byte*)ffmpeg.av_mallocz((ulong)(config.Length + ffmpeg.AV_INPUT_BUFFER_PADDING_SIZE));
+                    if (context->extradata == null) return -2;
+                    config.CopyTo(new Span<byte>(context->extradata, config.Length));
+                    context->extradata_size = config.Length;
                 }
-
-                if (newExtradata != null)
-                {
-                    Win32.MemCopy((IntPtr)newExtradata, extradata, (UIntPtr)extradataLength);
-                    //Unsafe.CopyBlock(newExtradata, (void*)extradata, (uint)extradataLength);
-                    //Unsafe.CopyBlockUnaligned(newExtradata, (void*)extradata, (uint)extradataLength);
-
-                    var oldContext = _codecContext;
-                    ffmpeg.avcodec_free_context(&oldContext);
-
-                    _codecContext = ffmpeg.avcodec_alloc_context3(_codec);
-                    if (_codecContext == null)
-                    {
-                        ffmpeg.av_free(newExtradata);
-                        return -4;
-                    }
-
-                    _codecContext->extradata = newExtradata;
-                    _codecContext->extradata_size = extradataLength;
-
-                    // AAC 기본 세팅 - 필요시 샘플레이트, 채널 등 수동 설정 가능
-                    _codecContext->sample_fmt = AVSampleFormat.AV_SAMPLE_FMT_FLTP; // AAC 디코더의 기본 포맷
-                    _codecContext->codec_type = AVMediaType.AVMEDIA_TYPE_AUDIO;
-
-                    if (ffmpeg.avcodec_open2(_codecContext, _codec, null) < 0)
-                    {
-                        return -3;
-                    }
-                }
+                int result = ffmpeg.avcodec_open2(context, codec, null);
+                if (result < 0) return result;
+                byte[] extraData = config.ToArray();
+                var previous = _codecContext;
+                _codecContext = context;
+                context = null;
+                _codec = codec;
+                _extraData = extraData;
+                ffmpeg.avcodec_free_context(&previous);
+                ffmpeg.av_frame_unref(_decodedFrame);
+                ffmpeg.av_frame_unref(_convertedFrame);
+                _converter?.Dispose();
+                _converter = null;
+                return 0;
             }
-            catch (Exception ex)
+            catch (Exception error)
             {
-                _logger.LogError(ex, "{Message}", ex.Message);
+                _logger.LogError(error, "Failed to update audio decoder. Codec={Codec}.", codecID);
+                return -99;
             }
-
-            return 0;
+            finally
+            {
+                if (context != null) ffmpeg.avcodec_free_context(&context);
+            }
         }
 
         protected override void OnDispose()

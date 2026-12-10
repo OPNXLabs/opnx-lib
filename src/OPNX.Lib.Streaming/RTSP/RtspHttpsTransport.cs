@@ -1,5 +1,4 @@
-﻿using System.Net;
-using System.Net.Security;
+﻿using System.Net.Security;
 using System.Net.Sockets;
 
 namespace OPNX.Lib.Streaming.RTSP

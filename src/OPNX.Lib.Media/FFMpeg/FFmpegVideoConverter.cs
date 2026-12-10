@@ -93,12 +93,20 @@ namespace OPNX.Lib.Media.FFMpeg
 
             try
             {
-                convertedFrame->width = _dstSize.Width;
-                convertedFrame->height = _dstSize.Height;
-                convertedFrame->format = (int)_dstPixfmt;
-                //convertedFrame->color_range = AVColorRange.AVCOL_RANGE_JPEG;// sourceFrame.color_range;                            
-
-                int ret = ffmpeg.av_frame_get_buffer(convertedFrame, 32);
+                int ret;
+                if (convertedFrame->buf[0] != null && convertedFrame->width == _dstSize.Width &&
+                    convertedFrame->height == _dstSize.Height && convertedFrame->format == (int)_dstPixfmt)
+                {
+                    ret = ffmpeg.av_frame_make_writable(convertedFrame);
+                }
+                else
+                {
+                    ffmpeg.av_frame_unref(convertedFrame);
+                    convertedFrame->width = _dstSize.Width;
+                    convertedFrame->height = _dstSize.Height;
+                    convertedFrame->format = (int)_dstPixfmt;
+                    ret = ffmpeg.av_frame_get_buffer(convertedFrame, 32);
+                }
                 if (ret == 0)
                 {
                     ret = ffmpeg.sws_scale(_swsContext,

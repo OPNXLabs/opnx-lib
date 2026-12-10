@@ -131,10 +131,12 @@ namespace OPNX.Lib.Media.FFMpeg
 
             dstFrame->format = (int)_dstFormat;
             dstFrame->nb_samples = srcFrame->nb_samples;
-            dstFrame->ch_layout.nb_channels = _dstChannels;
             dstFrame->sample_rate = _dstSampleRate;
 
-            int ret = ffmpeg.av_frame_get_buffer(dstFrame, 0);
+            var channelLayout = _outChannelLayout;
+            int ret = ffmpeg.av_channel_layout_copy(&dstFrame->ch_layout, &channelLayout);
+            if (ret < 0) return ret;
+            ret = ffmpeg.av_frame_get_buffer(dstFrame, 0);
             if (ret < 0)
                 return ret;
 

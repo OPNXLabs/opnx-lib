@@ -87,6 +87,8 @@ OPNX.Lib는 일반적으로 여러 라이브러리와 많은 제품별 통합 �
 
 따라서 제품 역할을 라이브러리에 고정하지 않으면서 Live Viewer, Transcoder, Recorder, Thumbnail 생성기, 영상 분석 전처리 및 Streaming Gateway의 미디어 계층으로 사용할 수 있습니다.
 
+`FFmpegVideoDecoder.Initialize(codecID, extraData)`로 디코딩 전에 SPS/PPS/VPS 등의 코덱 초기 정보를 적용할 수 있으며 Boolean 반환값으로 성공 여부를 확인합니다. 디코더 소유 스레드에서 호출하고 `Decode`·`Dispose`와 동시에 실행하지 마십시오. 독립적인 디코딩 흐름마다 별도 디코더 인스턴스를 사용하며 초기 정보는 여러 인스턴스에 전달할 수 있습니다.
+
 ### Remux와 자막
 
 `FFmpegVideoMuxer`는 Encode 모드와 `FFmpegVideoMuxerMode.Remux` 모드를 제공합니다. Remux는 압축된 영상 Packet과 입력 Time Base를 받아 디코딩·재인코딩 없이 컨테이너에 기록합니다. `EnableSubtitles`와 `TryMuxingSubtitle`을 통해 시간 정보를 가진 자막을 추가할 수 있습니다. 출력 컨테이너와 코덱의 호환성 및 필요한 FFmpeg 구성은 호출자가 선택합니다.

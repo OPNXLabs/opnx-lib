@@ -87,6 +87,8 @@ OPNX.Lib brings together capabilities that usually require several unrelated lib
 
 This makes the media layer useful for live viewers, transcoders, recorders, thumbnail generators, analytics preprocessing, and streaming gateways without embedding those product roles into the library itself.
 
+`FFmpegVideoDecoder.Initialize(codecID, extraData)` can prepare a decoder with codec initialization data such as SPS/PPS/VPS before decoding. Check its Boolean result. Invoke it on the decoder's owning thread and do not run it concurrently with `Decode` or `Dispose`. Each independent decoding flow needs its own decoder instance; initialization data can be supplied to multiple instances.
+
 ### Remux And Subtitles
 
 `FFmpegVideoMuxer` provides Encode and `FFmpegVideoMuxerMode.Remux` modes. Remux writes compressed video packets with their input time base to a container without decoding and re-encoding. `EnableSubtitles` and `TryMuxingSubtitle` add timed subtitles. The caller selects compatible output containers, codecs, and FFmpeg components.

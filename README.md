@@ -6,7 +6,21 @@
 
 RTSP · RTP/RTCP · ONVIF · FFmpeg · H.264/H.265/H.266 · WebRTC · VMS · NVR
 
-[NuGet](https://www.nuget.org/packages/OPNX.Lib) · [Run the RTSP sample](https://github.com/OPNXLabs/opnx-samples#run-rtsp-viewer) · [Explore all samples](https://github.com/OPNXLabs/opnx-samples) · [Commercial and OEM inquiries](#license-and-support)
+[NuGet](https://www.nuget.org/packages/OPNX.Lib) · [Run the RTSP sample](https://github.com/OPNXLabs/opnx-samples#run-rtsp-viewer) · [Explore all samples](https://github.com/OPNXLabs/opnx-samples) · [Commercial licensing and development inquiries](#license-and-support)
+
+## Build With OPNX
+
+Start with the public SDKs and runnable samples to evaluate the technology, then choose an approach that fits your team and project.
+
+| Approach | When to choose it |
+| --- | --- |
+| Evaluation and proof of concept | Check SDK capabilities, device compatibility and integration feasibility |
+| Commercial SDK licensing | Develop your own application with your own team |
+| Technical support and joint development | Discuss help with selected modules, device integrations or product development |
+| OEM development and supply | Discuss a product built and supplied to your requirements |
+| OPNX.V product adoption | Consider the separate VMS product once product information and availability are announced |
+
+Commercial use and redistribution require prior written permission. Licensing, development scope and support terms are agreed separately; the public evaluation license does not grant production rights.
 
 ![OPNX.V multi-channel live monitoring built with OPNX.Lib and OPNX.UI](https://raw.githubusercontent.com/OPNXLabs/opnx-lib/master/docs/images/opnx-v-live-monitoring.png)
 
@@ -16,7 +30,7 @@ RTSP · RTP/RTCP · ONVIF · FFmpeg · H.264/H.265/H.266 · WebRTC · VMS · NVR
 
 OPNX.V uses a unified C#/.NET application stack across its WPF clients, application and service logic, device integration, networking, recording and playback orchestration, data synchronization, and server infrastructure. Specialized native libraries such as FFmpeg are integrated where appropriate for media processing.
 
-The first OPNX.V release is currently targeted for 2026. Features are described as implemented, in active integration, or planned; the preview SDK should not be read as a claim that the complete product is production-ready.
+OPNX.V is a separate VMS product built on OPNX.Lib and OPNX.UI. Its application source code will remain private. Product information and availability will be announced separately; the public SDKs and samples can be used without OPNX.V.
 
 ## Start Here
 
@@ -317,11 +331,11 @@ Before publishing, add the output directory as a local NuGet source and restore/
 
 ## Source And Published Package Scope
 
-Capabilities in this README describe current repository source. Previously published preview NuGet packages may contain earlier APIs and dependencies; check the selected version and its dependency graph. Public Samples use OPNX.Lib `0.1.0-preview.20261106.3` and OPNX.UI.WPF `0.1.0-preview.20261107.1` for reproducible execution. Check the Samples [Directory.Build.props](https://github.com/OPNXLabs/opnx-samples/blob/master/Directory.Build.props) for the current pins; the samples do not demonstrate every capability in current source.
+Capabilities in this README describe current repository source. Previously published preview NuGet packages may contain earlier APIs and dependencies; check the selected version and its dependency graph. Public Samples use OPNX.Lib `0.1.0-preview.20261119.1` and OPNX.UI.WPF `0.1.0-preview.20261201.5` for reproducible execution. Individual projects such as `2DMap` can override these pins. Check the Samples [Directory.Build.props](https://github.com/OPNXLabs/opnx-samples/blob/master/Directory.Build.props) for the current pins; the samples do not demonstrate every capability in current source.
 
 ## Samples And Documentation
 
-Find seven runnable examples and current UI screenshots in [OPNX Samples](https://github.com/OPNXLabs/opnx-samples). They consume published NuGet packages and do not require private OPNX.V projects.
+Find eight runnable examples and current UI screenshots in [OPNX Samples](https://github.com/OPNXLabs/opnx-samples). They consume published NuGet packages and do not require private OPNX.V projects.
 
 | Sample | What to evaluate |
 | --- | --- |
@@ -330,10 +344,11 @@ Find seven runnable examples and current UI screenshots in [OPNX Samples](https:
 | [`PlaybackTimeline`](https://github.com/OPNXLabs/opnx-samples#run-playback-timeline) | Simulated multi-channel recordings/events, time navigation, selection and appearance settings |
 | [`ControlGallery`](https://github.com/OPNXLabs/opnx-samples#run-control-gallery) | WPF input, selection, dates/time, tree/list search, paging, notifications and tray integration |
 | [`SystemMonitoring`](https://github.com/OPNXLabs/opnx-samples#run-system-monitoring) | Live CPU, memory, current-process, network, disk-capacity and supported GPU metrics |
+| [`2DMap`](https://github.com/OPNXLabs/opnx-samples#run-2d-map) | Floor-plan editing, shapes/images/text, polylines, JSON, undo/redo and blinking |
 | [`ProtocolChat`](https://github.com/OPNXLabs/opnx-samples#run-protocol-chat) | TCP / Named Pipe / SharedMemory chat, shared request/response, timeout and cancellation logic |
 | [`EntityStore`](https://github.com/OPNXLabs/opnx-samples#run-entitystore) | In-memory CRUD, immutable row changes, property notifications and tracked-instance identity |
 
-The five WPF samples share OPNX.UI styles, OPNX.V Dark / Graphite / Light themes and Blue / Teal / Amber accents. WebRtcViewer uses an HTML `<video>` player in WebView2; ProtocolChat and EntityStore are console examples. RtspViewer requires compatible FFmpeg native DLLs; WebRtcViewer requires the WebView2 Runtime and an H.264 source. PlaybackTimeline uses simulated data and does not play recorded media.
+The original five WPF samples share OPNX.UI styles, OPNX.V Dark / Graphite / Light themes and Blue / Teal / Amber accents. WebRtcViewer uses an HTML `<video>` player in WebView2; ProtocolChat and EntityStore are console examples. RtspViewer requires compatible FFmpeg native DLLs; WebRtcViewer requires the WebView2 Runtime and an H.264 source. PlaybackTimeline uses simulated data and does not play recorded media.
 
 - [ONVIF client services](https://github.com/OPNXLabs/opnx-lib/blob/master/src/OPNX.Lib.Onvif/README.md)
 
@@ -346,6 +361,8 @@ The five WPF samples share OPNX.UI styles, OPNX.V Dark / Graphite / Light themes
 - OPNX-owned code and dependencies have separate licenses. The repository's English license controls the final terms.
 
 ## License And Support
+
+Discuss commercial SDK licensing, technical support, device integration, joint development or OEM supply with OPNX. Usage and distribution rights, deliverables and support scope are defined by a separate agreement. Source-code delivery and modification rights for OEM projects are also agreed separately. OPNX.V product information and availability will be announced separately.
 
 OPNX.Lib is source-available but is not permissively licensed open-source software. Commercial use, redistribution, OEM integration, or inclusion in commercial products requires prior written permission from OPNX. See [License.txt](https://github.com/OPNXLabs/opnx-lib/blob/master/License.txt), [License.ko.txt](https://github.com/OPNXLabs/opnx-lib/blob/master/License.ko.txt), and [THIRD-PARTY-NOTICES.md](https://github.com/OPNXLabs/opnx-lib/blob/master/THIRD-PARTY-NOTICES.md).
 

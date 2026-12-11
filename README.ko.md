@@ -6,7 +6,21 @@
 
 RTSP · RTP/RTCP · ONVIF · FFmpeg · H.264/H.265/H.266 · WebRTC · VMS · NVR
 
-[NuGet](https://www.nuget.org/packages/OPNX.Lib) · [RTSP 샘플 실행](https://github.com/OPNXLabs/opnx-samples/blob/master/README.ko.md#rtsp-viewer-실행) · [전체 샘플 보기](https://github.com/OPNXLabs/opnx-samples/blob/master/README.ko.md) · [상업 라이선스 및 OEM 문의](#라이선스-및-지원)
+[NuGet](https://www.nuget.org/packages/OPNX.Lib) · [RTSP 샘플 실행](https://github.com/OPNXLabs/opnx-samples/blob/master/README.ko.md#rtsp-viewer-실행) · [전체 샘플 보기](https://github.com/OPNXLabs/opnx-samples/blob/master/README.ko.md) · [상용 라이선스 및 개발 문의](#라이선스-및-지원)
+
+## OPNX 활용 방식
+
+공개 SDK와 실행 가능한 샘플로 기술을 평가한 뒤, 개발팀의 역량과 프로젝트 범위에 맞는 활용 방식을 선택할 수 있습니다.
+
+| 활용 방식 | 적합한 경우 |
+| --- | --- |
+| 기술 평가·PoC | SDK 기능, 장비 호환성과 연동 가능성을 먼저 확인 |
+| 상용 SDK 라이선스 | 자체 개발팀이 직접 애플리케이션을 개발 |
+| 기술 지원·공동 개발 | 필요한 모듈, 장비 연동 또는 제품 개발 지원을 협의 |
+| OEM 개발·공급 | 고객 요구에 맞는 제품 개발과 공급을 협의 |
+| OPNX.V 제품 도입 | 제품 정보와 공급 방식 공개 후 별도 VMS 제품 도입을 검토 |
+
+상용 사용과 재배포에는 사전 서면 허가가 필요합니다. 라이선스, 개발 범위와 지원 조건은 별도 계약으로 정하며, 공개 평가 라이선스가 운영 환경 사용 권한을 부여하지는 않습니다.
 
 ![OPNX.Lib와 OPNX.UI로 개발 중인 OPNX.V 다채널 라이브 모니터링](https://raw.githubusercontent.com/OPNXLabs/opnx-lib/master/docs/images/opnx-v-live-monitoring.png)
 
@@ -16,7 +30,7 @@ RTSP · RTP/RTCP · ONVIF · FFmpeg · H.264/H.265/H.266 · WebRTC · VMS · NVR
 
 OPNX.V는 WPF 클라이언트, 애플리케이션 및 서비스 로직, 장치 연동, 네트워크, 녹화·재생 오케스트레이션, 데이터 동기화와 서버 인프라를 C#/.NET 중심의 통합된 애플리케이션 스택으로 구성합니다. FFmpeg 같은 전문 네이티브 라이브러리는 미디어 처리에 적합한 영역에서 연동합니다.
 
-OPNX.V의 첫 릴리스는 현재 2026년을 목표로 개발 중입니다. 기능은 구현 완료, 통합 진행, 계획 단계로 구분하여 설명하며, preview SDK 공개가 완성된 제품의 production-ready 상태를 의미하지는 않습니다.
+OPNX.V는 OPNX.Lib와 OPNX.UI를 기반으로 개발하는 별도의 VMS 제품입니다. 애플리케이션 소스 코드는 공개하지 않으며, 제품 정보와 공급 방식은 별도로 안내할 예정입니다. 공개 SDK와 샘플은 OPNX.V 없이 사용할 수 있습니다.
 
 ## 여기서 시작하세요
 
@@ -317,11 +331,11 @@ dotnet pack .\src\OPNX.Lib\OPNX.Lib.csproj -c Release -p:Platform=x64 -p:Preview
 
 ## 소스와 배포 패키지의 기능 범위
 
-이 README의 기능 설명은 현재 저장소 소스를 기준으로 합니다. 이미 게시된 Preview NuGet 패키지는 이전 API와 의존성을 포함할 수 있습니다. 패키지 설치 시 선택한 버전의 릴리스와 의존성을 확인하세요. 공개 Samples는 재현 가능한 실행을 위해 OPNX.Lib `0.1.0-preview.20261106.3`과 OPNX.UI.WPF `0.1.0-preview.20261107.1`을 사용합니다. 현재 기준 버전은 Samples의 [Directory.Build.props](https://github.com/OPNXLabs/opnx-samples/blob/master/Directory.Build.props)를 확인하세요. 최신 소스 기능 전체를 보여주는 샘플 모음은 아닙니다.
+이 README의 기능 설명은 현재 저장소 소스를 기준으로 합니다. 이미 게시된 Preview NuGet 패키지는 이전 API와 의존성을 포함할 수 있습니다. 패키지 설치 시 선택한 버전의 릴리스와 의존성을 확인하세요. 공개 Samples는 재현 가능한 실행을 위해 OPNX.Lib `0.1.0-preview.20261119.1`과 OPNX.UI.WPF `0.1.0-preview.20261201.5`을 사용합니다. `2DMap`처럼 개별 프로젝트에서 패키지 버전을 재정의할 수 있습니다. 현재 기준 버전은 Samples의 [Directory.Build.props](https://github.com/OPNXLabs/opnx-samples/blob/master/Directory.Build.props)를 확인하세요. 최신 소스 기능 전체를 보여주는 샘플 모음은 아닙니다.
 
 ## 샘플 및 문서
 
-공개 NuGet을 사용하는 7개 실행 예제와 현재 UI 캡처는 [OPNX Samples](https://github.com/OPNXLabs/opnx-samples/blob/master/README.ko.md)에서 확인할 수 있습니다. 비공개 OPNX.V 프로젝트는 필요하지 않습니다.
+공개 NuGet을 사용하는 8개 실행 예제와 현재 UI 캡처는 [OPNX Samples](https://github.com/OPNXLabs/opnx-samples/blob/master/README.ko.md)에서 확인할 수 있습니다. 비공개 OPNX.V 프로젝트는 필요하지 않습니다.
 
 | 샘플 | 확인할 기능 |
 | --- | --- |
@@ -330,10 +344,11 @@ dotnet pack .\src\OPNX.Lib\OPNX.Lib.csproj -c Release -p:Platform=x64 -p:Preview
 | [`PlaybackTimeline`](https://github.com/OPNXLabs/opnx-samples/blob/master/README.ko.md#playback-timeline-실행) | 모의 다채널 녹화·이벤트·시간 탐색·선택·표시 설정 |
 | [`ControlGallery`](https://github.com/OPNXLabs/opnx-samples/blob/master/README.ko.md#control-gallery-실행) | WPF 입력·선택·날짜/시간·트리/목록 검색·페이징·알림·트레이 |
 | [`SystemMonitoring`](https://github.com/OPNXLabs/opnx-samples/blob/master/README.ko.md#system-monitoring-실행) | 실시간 CPU·메모리·현재 프로세스·네트워크·디스크 용량·지원 GPU 지표 |
+| [`2DMap`](https://github.com/OPNXLabs/opnx-samples/blob/master/README.ko.md#2dmap-실행) | 도면 편집·도형·이미지·문자·폴리라인·JSON·Undo/Redo·깜빡임 |
 | [`ProtocolChat`](https://github.com/OPNXLabs/opnx-samples/blob/master/README.ko.md#protocol-chat-실행) | TCP·Named Pipe·SharedMemory 공통 채팅·요청응답·시간 초과·취소 |
 | [`EntityStore`](https://github.com/OPNXLabs/opnx-samples/blob/master/README.ko.md#entitystore-실행) | 인메모리 CRUD·불변 변경 정보·속성 알림·추적 객체 동일성 |
 
-다섯 WPF 샘플은 OPNX.UI 공통 스타일과 OPNX.V Dark / Graphite / Light 테마, Blue / Teal / Amber 강조색을 사용합니다. WebRtcViewer의 영상 재생은 WebView2의 HTML `<video>`가 담당하며, ProtocolChat과 EntityStore는 콘솔 예제입니다. RtspViewer는 호환되는 FFmpeg 네이티브 DLL이 필요하고 WebRtcViewer는 WebView2 Runtime과 H.264 소스가 필요합니다. PlaybackTimeline은 모의 데이터 UI이며 실제 녹화 영상은 재생하지 않습니다.
+기존 다섯 WPF 샘플은 OPNX.UI 공통 스타일과 OPNX.V Dark / Graphite / Light 테마, Blue / Teal / Amber 강조색을 사용합니다. WebRtcViewer의 영상 재생은 WebView2의 HTML `<video>`가 담당하며, ProtocolChat과 EntityStore는 콘솔 예제입니다. RtspViewer는 호환되는 FFmpeg 네이티브 DLL이 필요하고 WebRtcViewer는 WebView2 Runtime과 H.264 소스가 필요합니다. PlaybackTimeline은 모의 데이터 UI이며 실제 녹화 영상은 재생하지 않습니다.
 
 - [ONVIF 클라이언트 서비스](https://github.com/OPNXLabs/opnx-lib/blob/master/src/OPNX.Lib.Onvif/README.md)
 
@@ -346,6 +361,8 @@ dotnet pack .\src\OPNX.Lib\OPNX.Lib.csproj -c Release -p:Platform=x64 -p:Preview
 - OPNX 소유 코드와 의존성의 라이선스는 각각 적용됩니다. 최종 조건은 저장소의 영문 라이선스를 확인하세요.
 
 ## 라이선스 및 지원
+
+자체 제품 개발을 위한 SDK 라이선스, 기술 지원, 장비 연동, 공동 개발 및 OEM 공급을 상담할 수 있습니다. 사용·배포 권한과 개발 결과물, 지원 범위는 별도 계약으로 정합니다. OEM 프로젝트의 소스 제공과 수정 권한도 개별 계약으로 정하며, OPNX.V 제품 정보와 공급 방식은 별도로 안내할 예정입니다.
 
 OPNX.Lib는 source-available이지만 permissive 오픈 소스 라이선스가 아닙니다. 상업적 사용, 재배포, OEM 통합 또는 상용 제품 포함에는 OPNX의 사전 서면 허가가 필요합니다. [License.txt](https://github.com/OPNXLabs/opnx-lib/blob/master/License.txt), [License.ko.txt](https://github.com/OPNXLabs/opnx-lib/blob/master/License.ko.txt), [THIRD-PARTY-NOTICES.md](https://github.com/OPNXLabs/opnx-lib/blob/master/THIRD-PARTY-NOTICES.md)를 확인하십시오.
 

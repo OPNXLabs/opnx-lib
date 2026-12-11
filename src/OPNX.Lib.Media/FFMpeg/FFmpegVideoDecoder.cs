@@ -534,12 +534,7 @@ namespace OPNX.Lib.Media.FFMpeg
                 if (codecChanged || (!parameterSets.IsEmpty && !parameterSets.SequenceEqual(_extraData)))
                 {
                     if (!frame.IsKeyFrame) return false;
-                    fixed (byte* data = parameterSets)
-                    {
-                        if (Set_video_decoder_extradata((IntPtr)data, parameterSets.Length, codecID) < 0) return false;
-                    }
-                    _extraData = parameterSets.ToArray();
-                    _isDecodedFirstKeyFrame = codecID == AVCodecID.AV_CODEC_ID_MJPEG;
+                    if (!Initialize(codecID, parameterSets)) return false;
                 }
                 if (!_isDecodedFirstKeyFrame)
                 {
@@ -775,6 +770,22 @@ namespace OPNX.Lib.Media.FFMpeg
         #endregion
 
         #region Public Methods        
+
+        // Call on the decoder's owning thread, separately from Decode and Dispose.
+        public unsafe bool Initialize(AVCodecID codecID, ReadOnlySpan<byte> extraData)
+        {
+            if (IsDisposed || codecID == AVCodecID.AV_CODEC_ID_NONE) return false;
+            if (_codecContext != null && _codec != null && _codec->id == codecID && extraData.SequenceEqual(_extraData))
+                return true;
+
+            fixed (byte* data = extraData)
+            {
+                if (Set_video_decoder_extradata((IntPtr)data, extraData.Length, codecID) < 0) return false;
+            }
+            _extraData = extraData.ToArray();
+            _isDecodedFirstKeyFrame = codecID == AVCodecID.AV_CODEC_ID_MJPEG;
+            return true;
+        }
 
         public unsafe AVFrame* Decode(RawVideoFrame rawVideoFrame, Size convertSize, AVPixelFormat convertPixelFormat)
         {

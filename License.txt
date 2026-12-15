@@ -156,10 +156,9 @@ provisions will remain in effect.
 Failure by OPNX to enforce any provision of this license is not a waiver of
 its right to enforce that provision or any other provision later.
 
-14. Commercial Licensing And Contact
+14. Project Consultation And Written Permission
 
-For commercial licensing, OEM agreements, redistribution permission,
-partnership inquiries, or other written permission, contact:
+For video integration, custom development, paid PoCs, OEM delivery or joint-development consultation, or for commercial licensing, redistribution or other written permission:
 
 Website: https://www.opnx.kr/
 opnx@opnx.kr

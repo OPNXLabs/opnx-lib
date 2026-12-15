@@ -78,7 +78,7 @@ The full license text is provided in:
 ## OpenCvSharp4
 
 - Component: `OpenCvSharp4`
-- Version: `4.13.0.20260627`
+- Version: `4.13.0.20261107`
 - Project: [https://www.nuget.org/packages/OpenCvSharp4](https://www.nuget.org/packages/OpenCvSharp4)
 - License: `Apache-2.0`
 - Used by: `OPNX.Lib.Media`
@@ -146,7 +146,7 @@ The following components are used directly or transitively. Exact resolved versi
 
 - Components:
   - `Microsoft.Extensions.DependencyInjection.Abstractions` (resolved transitively; consult the selected target's assets file)
-  - `Microsoft.Extensions.Logging.Abstractions` (`11.0.0-rc.2.26504.105`, updated from the common `10.0.0` reference)
+  - `Microsoft.Extensions.Logging.Abstractions` (`11.0.0`, updated from the common `10.0.0` reference)
 - Project: [https://dot.net/](https://dot.net/)
 - License: `MIT`
 - Usage: logging and dependency-injection abstractions used directly or transitively by OPNX.Lib components

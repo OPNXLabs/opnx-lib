@@ -2,35 +2,43 @@
 
 [한국어](https://github.com/OPNXLabs/opnx-lib/blob/master/README.ko.md)
 
-**A C#/.NET SDK for building real-time video and video-surveillance systems.**
+**C#/.NET video pipelines for integrating live video, streaming and recording workflows into existing systems.**
 
-RTSP · RTP/RTCP · ONVIF · FFmpeg · H.264/H.265/H.266 · WebRTC · VMS · NVR
+[Developer quick start](#start-here) · [Discuss a project](#video-integration-and-custom-development)
 
-[NuGet](https://www.nuget.org/packages/OPNX.Lib) · [Run the RTSP sample](https://github.com/OPNXLabs/opnx-samples#run-rtsp-viewer) · [Explore all samples](https://github.com/OPNXLabs/opnx-samples) · [Commercial licensing and development inquiries](#license-and-support)
+## Video Integration And Custom Development
 
-## Build With OPNX
+OPNX works with customers to connect video to their existing systems and operator workflows. Start with a scoped paid proof of concept (PoC), then agree the development, integration, OEM supply or joint-development scope that the results support.
 
-Start with the public SDKs and runnable samples to evaluate the technology, then choose an approach that fits your team and project.
-
-| Approach | When to choose it |
+| Project need | Scope to discuss |
 | --- | --- |
-| Evaluation and proof of concept | Check SDK capabilities, device compatibility and integration feasibility |
-| Commercial SDK licensing | Develop your own application with your own team |
-| Technical support and joint development | Discuss help with selected modules, device integrations or product development |
-| OEM development and supply | Discuss a product built and supplied to your requirements |
-| OPNX.V product adoption | Consider the separate VMS product once product information and availability are announced |
+| VMS/NVR or an existing monitoring system | Camera connectivity, live viewing, recording/search and operator UI integration |
+| RTSP/WebRTC streaming | Desktop or browser delivery, signaling and deployment constraints |
+| AI or sensor events | Mapping external events to devices and timestamps, then connecting alarms and video review |
+| Weather data and road-risk events | Data-source integration, event mapping and development/validation collaboration |
 
-Commercial use and redistribution require prior written permission. Licensing, development scope and support terms are agreed separately; the public evaluation license does not grant production rights.
+Object detection, black-ice detection and weather-linked road-risk handling are examples of potential project or validation work. They are not claims of completed field deployments, certification, validated safety performance or generally available OPNX features.
 
-![OPNX.V multi-channel live monitoring built with OPNX.Lib and OPNX.UI](https://raw.githubusercontent.com/OPNXLabs/opnx-lib/master/docs/images/opnx-v-live-monitoring.png)
+### From A Paid PoC To Delivery
 
-## Powering OPNX.V
+1. Share the existing system, video/data interfaces, operator scenario and deployment constraints.
+2. Agree a narrow paid PoC, inputs, deliverables and acceptance criteria before work begins.
+3. Use the results to agree the implementation, delivery, source-code rights, support and commercial permissions in writing.
 
-[OPNX.V](https://www.opnx.kr/) is a VMS/NVR application under active development on OPNX.Lib and OPNX.UI. It is the integration proving ground for multi-channel live monitoring, RTSP/ONVIF camera connectivity, scheduled/event recording, recorder recovery, recording retention, recorded-video search and synchronized playback, video export, RTSP/WebRTC distribution, user/permission management, layouts/tours, logs, and alarms.
+For a project discussion, contact **opnx@opnx.kr** or visit [OPNX](https://www.opnx.kr/). A useful first brief names the system to integrate, the expected input/output and one workflow to demonstrate. Do not send credentials or private footage in the initial inquiry.
 
-OPNX.V uses a unified C#/.NET application stack across its WPF clients, application and service logic, device integration, networking, recording and playback orchestration, data synchronization, and server infrastructure. Specialized native libraries such as FFmpeg are integrated where appropriate for media processing.
+Public SDK code and samples provide a technical evaluation entry point. Internal non-production evaluation is distinct from paid customer work; the public license does not authorize production, customer-facing use, commercial integration or redistribution. SDK-only licensing can also be discussed where it fits the project.
 
-OPNX.V is a separate VMS product built on OPNX.Lib and OPNX.UI. Its application source code will remain private. Product information and availability will be announced separately; the public SDKs and samples can be used without OPNX.V.
+## Components And Project Scope
+
+| Component | Role |
+| --- | --- |
+| [OPNX.Lib](https://github.com/OPNXLabs/opnx-lib) | C#/.NET video pipelines, streaming, networking and data infrastructure |
+| [OPNX.UI](https://github.com/OPNXLabs/opnx-ui) | Windows WPF controls for monitoring and video review |
+| [OPNX Samples](https://github.com/OPNXLabs/opnx-samples) | Runnable entry points for evaluating individual SDK capabilities |
+| OPNX.V | A private VMS application and project foundation under development |
+
+The initial OPNX.V configuration is scoped to the first customer's requirements. Its source remains private. Public availability, pricing, advertising model and release dates are not committed here.
 
 ## Start Here
 
@@ -40,12 +48,16 @@ Install the preview package:
 dotnet add package OPNX.Lib --prerelease
 ```
 
-For the shortest path from package to working video, start with [`OPNX.Samples.RtspViewer`](https://github.com/OPNXLabs/opnx-samples/tree/master/src/OPNX.Samples.RtspViewer). It demonstrates RTSP input, FFmpeg decoding, WPF video presentation, camera navigation, and a configurable multi-view using published OPNX packages. For H.264 browser playback, try [`WebRtcViewer`](https://github.com/OPNXLabs/opnx-samples#run-webrtc-viewer).
+Start with [`OPNX.Samples.RtspViewer`](https://github.com/OPNXLabs/opnx-samples/tree/master/src/OPNX.Samples.RtspViewer) for RTSP input, FFmpeg decoding, WPF video presentation, camera navigation, and configurable MultiView. For H.264 browser playback, see [`WebRtcViewer`](https://github.com/OPNXLabs/opnx-samples#run-webrtc-viewer). Follow the sample instructions for runtime dependencies and tested SDK/package versions.
 
-> **License:** OPNX.Lib is source-available, not open-source. Learning, research, testing, and non-commercial evaluation are permitted under [License.txt](https://github.com/OPNXLabs/opnx-lib/blob/master/License.txt). Commercial use, production use, redistribution, and OEM integration require prior written permission from OPNX.
-> Internal non-production evaluation, proof of concept, and technical review by commercial organizations are also permitted. See the evaluation guidance below and the English license for scope.
 
 OPNX.Lib is a modular .NET infrastructure SDK for stateful video systems such as VMS, NVR, streaming servers, device gateways, media-processing services, and monitoring applications.
+
+## OPNX.V Product Demonstration
+
+![Actual OPNX.V live monitoring and recorded playback with synthetic road footage](https://raw.githubusercontent.com/OPNXLabs/opnx-lib/master/docs/images/opnx-v-live-record-playback.gif)
+
+Synthetic road footage travels over local RTSP into actual OPNX.V live monitoring, recording files and timeline playback. A separate demo database, account and storage were used. The 12-second clip cuts from live to recorded playback and omits the recording wait. It was captured from the app visual tree and video-capture API, without the desktop. This is a product demonstration, separate from the SDK samples and not an installer or a public release.
 
 ## Built For Real-Time Video Systems
 
@@ -136,6 +148,23 @@ The default listen address is loopback. Requests are denied unless `AuthorizeReq
 Windows common APIs also provide `Win32` helpers for taskbar application IDs and window notifications.
 
 ## Real-Time Streaming
+
+### Running Samples: RTSP To Browser And WPF
+
+![WebRTC sample playing synthetic video in embedded WPF and a separate browser](https://raw.githubusercontent.com/OPNXLabs/opnx-lib/master/docs/images/webrtc-open-default-browser.gif)
+
+Synthetic road footage → local RTSP → actual WebRTC playback, shown in embedded WebView2 and a separate Chrome window on the same PC. [WebRTC sample source](https://github.com/OPNXLabs/opnx-samples/tree/master/src/OPNX.Samples.WebRtcViewer).
+
+<details>
+<summary>Show RTSP → FFmpeg → WPF sample</summary>
+
+![RTSP sample decoding synthetic road footage into WPF](https://raw.githubusercontent.com/OPNXLabs/opnx-lib/master/docs/images/rtsp-viewer.gif)
+
+[RTSP sample source](https://github.com/OPNXLabs/opnx-samples/tree/master/src/OPNX.Samples.RtspViewer). Synthetic input passes through real local RTSP and decoding.
+
+</details>
+
+These clips were verified with current local SDK/sample sources. Public revisions and selected NuGet APIs may differ; see the [sample build guide](https://github.com/OPNXLabs/opnx-samples). They do not guarantee identical execution from currently published packages.
 
 `OPNX.Lib.Streaming` provides components for RTSP/RTP video transport and WebRTC adapters. It does not impose one complete VMS product workflow; applications compose clients, servers, sessions, transports, and payload processors into live, recording, and playback paths.
 
@@ -329,9 +358,11 @@ This example creates `OPNX.Lib.0.1.0-preview.20261106.1.nupkg`. Release controls
 
 Before publishing, add the output directory as a local NuGet source and restore/build a consuming application with that exact package version. Validate OPNX.UI.WPF in package-reference mode; Dev solutions referencing Lib source projects do not validate the package. Check native runtime requirements when running media and WebRTC features. After changing packaged documentation, rebuild the package so it includes the updated files.
 
+README images use public absolute GitHub URLs so the same document can be included in the NuGet package. Commit and push the referenced assets together with this README, verify each public image URL, then check the packaged README in the NuGet Gallery preview before publishing. Newly added assets are not available at those URLs until pushed; Gallery rendering has not yet been verified.
+
 ## Source And Published Package Scope
 
-Capabilities in this README describe current repository source. Previously published preview NuGet packages may contain earlier APIs and dependencies; check the selected version and its dependency graph. Public Samples use OPNX.Lib `0.1.0-preview.20261119.1` and OPNX.UI.WPF `0.1.0-preview.20261201.5` for reproducible execution. Individual projects such as `2DMap` can override these pins. Check the Samples [Directory.Build.props](https://github.com/OPNXLabs/opnx-samples/blob/master/Directory.Build.props) for the current pins; the samples do not demonstrate every capability in current source.
+Capabilities here describe current repository source; published NuGet APIs and dependencies may differ by version. Check the sample [Directory.Build.props](https://github.com/OPNXLabs/opnx-samples/blob/master/Directory.Build.props) for default pins. A default pin is not proof of public-feed restore or execution of current features. Current source mode and actual published-package mode require separate validation; samples do not cover every SDK capability.
 
 ## Samples And Documentation
 
@@ -362,12 +393,15 @@ The original five WPF samples share OPNX.UI styles, OPNX.V Dark / Graphite / Lig
 
 ## License And Support
 
-Discuss commercial SDK licensing, technical support, device integration, joint development or OEM supply with OPNX. Usage and distribution rights, deliverables and support scope are defined by a separate agreement. Source-code delivery and modification rights for OEM projects are also agreed separately. OPNX.V product information and availability will be announced separately.
+Discuss video integration, scoped paid PoCs, custom development, OEM delivery or joint development for your existing system. Development deliverables, permitted use/distribution, source-code delivery and modification rights, and support are agreed separately in writing. A project inquiry or PoC discussion does not itself grant these rights.
 
-OPNX.Lib is source-available but is not permissively licensed open-source software. Commercial use, redistribution, OEM integration, or inclusion in commercial products requires prior written permission from OPNX. See [License.txt](https://github.com/OPNXLabs/opnx-lib/blob/master/License.txt), [License.ko.txt](https://github.com/OPNXLabs/opnx-lib/blob/master/License.ko.txt), and [THIRD-PARTY-NOTICES.md](https://github.com/OPNXLabs/opnx-lib/blob/master/THIRD-PARTY-NOTICES.md).
+- Website: [OPNX](https://www.opnx.kr/)
+- Project inquiries: **opnx@opnx.kr**
 
-- Website: [https://www.opnx.kr/](https://www.opnx.kr/)
-- Contact: `opnx@opnx.kr`
+Source-available OPNX code is not open-source software. The public license permits learning, evaluation, research, testing and non-commercial use within its terms, including internal non-production evaluation, proof-of-concept work and technical review by commercial organizations. It does not permit production, customer-facing or revenue-generating use, redistribution, sublicensing or inclusion in a commercial product or service. Commercial use and redistribution require prior written permission. The English license controls; dependencies and third-party notices remain separate.
+
+[License.txt](https://github.com/OPNXLabs/opnx-lib/blob/master/License.txt) · [License.ko.txt](https://github.com/OPNXLabs/opnx-lib/blob/master/License.ko.txt) · [THIRD-PARTY-NOTICES.md](https://github.com/OPNXLabs/opnx-lib/blob/master/THIRD-PARTY-NOTICES.md)
+
 - Security: [SECURITY.md](https://github.com/OPNXLabs/opnx-lib/blob/master/SECURITY.md)
 - Contributions: [CONTRIBUTING.md](https://github.com/OPNXLabs/opnx-lib/blob/master/CONTRIBUTING.md)
 

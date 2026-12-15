@@ -2,35 +2,43 @@
 
 [English](https://github.com/OPNXLabs/opnx-lib/blob/master/README.md)
 
-**실시간 영상 및 영상 보안 시스템을 구축하기 위한 C#/.NET SDK입니다.**
+**기존 시스템의 라이브 영상·스트리밍·녹화 흐름을 연결하는 C#/.NET 영상 파이프라인입니다.**
 
-RTSP · RTP/RTCP · ONVIF · FFmpeg · H.264/H.265/H.266 · WebRTC · VMS · NVR
+[개발자 시작](#여기서-시작하세요) · [프로젝트 상담](#영상-연동과-맞춤-개발)
 
-[NuGet](https://www.nuget.org/packages/OPNX.Lib) · [RTSP 샘플 실행](https://github.com/OPNXLabs/opnx-samples/blob/master/README.ko.md#rtsp-viewer-실행) · [전체 샘플 보기](https://github.com/OPNXLabs/opnx-samples/blob/master/README.ko.md) · [상용 라이선스 및 개발 문의](#라이선스-및-지원)
+## 영상 연동과 맞춤 개발
 
-## OPNX 활용 방식
+OPNX는 고객의 기존 시스템과 운영 흐름에 영상을 연결하는 맞춤 개발을 함께합니다. 범위를 좁힌 유료 PoC로 기술 적용 가능성을 확인한 뒤, 결과에 따라 본 개발·연동·OEM 공급·공동개발 범위를 합의합니다.
 
-공개 SDK와 실행 가능한 샘플로 기술을 평가한 뒤, 개발팀의 역량과 프로젝트 범위에 맞는 활용 방식을 선택할 수 있습니다.
-
-| 활용 방식 | 적합한 경우 |
+| 프로젝트 요구 | 상담할 적용 범위 |
 | --- | --- |
-| 기술 평가·PoC | SDK 기능, 장비 호환성과 연동 가능성을 먼저 확인 |
-| 상용 SDK 라이선스 | 자체 개발팀이 직접 애플리케이션을 개발 |
-| 기술 지원·공동 개발 | 필요한 모듈, 장비 연동 또는 제품 개발 지원을 협의 |
-| OEM 개발·공급 | 고객 요구에 맞는 제품 개발과 공급을 협의 |
-| OPNX.V 제품 도입 | 제품 정보와 공급 방식 공개 후 별도 VMS 제품 도입을 검토 |
+| VMS/NVR 또는 기존 관제 시스템 | 장치 연결, 라이브 표시, 녹화·검색과 운영 UI 연동 |
+| RTSP/WebRTC 스트리밍 | 데스크톱·브라우저 전달, 시그널링과 배포 환경 |
+| AI·센서 이벤트 | 외부 이벤트의 장치·시각 매핑, 알람과 영상 확인 흐름 연결 |
+| 기상 데이터·도로 위험 이벤트 | 데이터 소스 연동, 이벤트 매핑과 개발·실증 협업 |
 
-상용 사용과 재배포에는 사전 서면 허가가 필요합니다. 라이선스, 개발 범위와 지원 조건은 별도 계약으로 정하며, 공개 평가 라이선스가 운영 환경 사용 권한을 부여하지는 않습니다.
+객체 탐지, 블랙아이스 감지, 기상 연계 도로 위험 처리는 프로젝트 적용 또는 개발·실증 협업의 예시입니다. 완료된 현장 실적, 인증, 검증된 안전 성능이나 현재 일반 공급 중인 OPNX 기능을 의미하지 않습니다.
 
-![OPNX.Lib와 OPNX.UI로 개발 중인 OPNX.V 다채널 라이브 모니터링](https://raw.githubusercontent.com/OPNXLabs/opnx-lib/master/docs/images/opnx-v-live-monitoring.png)
+### 유료 PoC에서 실제 공급까지
 
-## OPNX.V를 구성하는 기반 기술
+1. 기존 시스템, 영상·데이터 인터페이스, 운영 시나리오와 배포 제약을 확인합니다.
+2. 착수 전에 좁은 범위의 유료 PoC, 입력 자료, 결과물과 합격 기준을 합의합니다.
+3. 검증 결과를 바탕으로 구현·공급·소스 권한·지원·상업적 사용 허가를 서면으로 정합니다.
 
-[OPNX.V](https://www.opnx.kr/)는 OPNX.Lib와 OPNX.UI를 기반으로 개발 중인 VMS/NVR 애플리케이션입니다. 다채널 라이브 모니터링, RTSP 및 ONVIF 카메라 연동, 스케줄·이벤트 녹화, Recorder 장애 복구, 녹화 보관기간 관리, 저장영상 검색·동기 재생, 영상 반출, RTSP/WebRTC 송출, 사용자·권한 관리, 레이아웃·투어, 로그 및 알람을 실제 제품 구조 안에서 통합하고 검증합니다.
+프로젝트 상담은 **opnx@opnx.kr** 또는 [OPNX 공식 홈페이지](https://www.opnx.kr/)로 문의해 주세요. 연동할 시스템, 필요한 입력·출력과 시연할 업무 흐름 한 가지를 알려주시면 좋습니다. 첫 문의에는 인증 정보나 비공개 영상을 보내지 마세요.
 
-OPNX.V는 WPF 클라이언트, 애플리케이션 및 서비스 로직, 장치 연동, 네트워크, 녹화·재생 오케스트레이션, 데이터 동기화와 서버 인프라를 C#/.NET 중심의 통합된 애플리케이션 스택으로 구성합니다. FFmpeg 같은 전문 네이티브 라이브러리는 미디어 처리에 적합한 영역에서 연동합니다.
+공개 SDK 코드와 샘플은 기술 평가의 시작점입니다. 내부 비운영 평가와 유료 고객 프로젝트는 구분되며, 공개 라이선스가 운영·고객 대상 사용·상용 통합·재배포 권한을 부여하지는 않습니다. 프로젝트에 적합한 경우 SDK 단독 라이선스도 별도로 상담할 수 있습니다.
 
-OPNX.V는 OPNX.Lib와 OPNX.UI를 기반으로 개발하는 별도의 VMS 제품입니다. 애플리케이션 소스 코드는 공개하지 않으며, 제품 정보와 공급 방식은 별도로 안내할 예정입니다. 공개 SDK와 샘플은 OPNX.V 없이 사용할 수 있습니다.
+## 구성 요소와 프로젝트 범위
+
+| 구성 요소 | 역할 |
+| --- | --- |
+| [OPNX.Lib](https://github.com/OPNXLabs/opnx-lib) | C#/.NET 영상 파이프라인, 스트리밍·네트워크·데이터 기반 |
+| [OPNX.UI](https://github.com/OPNXLabs/opnx-ui) | Windows WPF 관제·영상 확인 UI 컨트롤 |
+| [OPNX Samples](https://github.com/OPNXLabs/opnx-samples) | SDK의 개별 기능을 실행해 보는 평가 진입점 |
+| OPNX.V | 비공개로 개발 중인 VMS 제품·프로젝트 기반 |
+
+OPNX.V의 초기 구성은 첫 고객의 요구 범위에 맞춰 정합니다. 소스 코드는 비공개로 유지하며, 여기서 공개 여부·가격·광고 모델·출시일을 확약하지 않습니다.
 
 ## 여기서 시작하세요
 
@@ -40,12 +48,16 @@ Preview 패키지를 설치합니다.
 dotnet add package OPNX.Lib --prerelease
 ```
 
-패키지 설치 후 영상을 가장 빠르게 확인하려면 [`OPNX.Samples.RtspViewer`](https://github.com/OPNXLabs/opnx-samples/tree/master/src/OPNX.Samples.RtspViewer)부터 시작하세요. 공개된 OPNX 패키지로 RTSP 입력, FFmpeg 디코딩, WPF 영상 표시, 카메라 탐색과 구성 가능한 MultiView를 실행할 수 있습니다. 브라우저 기반 H.264 재생은 [`WebRtcViewer`](https://github.com/OPNXLabs/opnx-samples/blob/master/README.ko.md#webrtc-viewer-실행)에서 확인할 수 있습니다.
+RTSP 입력, FFmpeg 디코딩, WPF 영상 표시, 카메라 탐색과 MultiView 구성은 [`OPNX.Samples.RtspViewer`](https://github.com/OPNXLabs/opnx-samples/tree/master/src/OPNX.Samples.RtspViewer)부터 확인하세요. 브라우저 기반 H.264 재생은 [`WebRtcViewer`](https://github.com/OPNXLabs/opnx-samples/blob/master/README.ko.md#webrtc-viewer-실행)에서 다룹니다. 실행 의존성과 검증한 SDK·패키지 버전은 각 샘플 안내를 따르세요.
 
-> **라이선스:** OPNX.Lib는 오픈 소스가 아닌 source-available 소프트웨어입니다. [License.txt](https://github.com/OPNXLabs/opnx-lib/blob/master/License.txt)에 따라 학습, 연구, 테스트 및 비상업적 평가에 사용할 수 있습니다. 상업적 사용, 운영 환경 사용, 재배포 및 OEM 통합에는 OPNX의 사전 서면 허가가 필요합니다.
-> 기업 내부의 비운영 평가·PoC·기술 검토도 허용됩니다. 상세 범위는 아래 평가 안내와 영문 라이선스를 확인하세요.
 
 OPNX.Lib는 VMS, NVR, 스트리밍 서버, 장치 게이트웨이, 미디어 처리 서비스 및 모니터링 애플리케이션을 위한 모듈형 .NET 인프라 SDK입니다.
+
+## OPNX.V 제품 데모
+
+![합성 도로 영상의 실제 OPNX.V 라이브 관제와 녹화 재생](https://raw.githubusercontent.com/OPNXLabs/opnx-lib/master/docs/images/opnx-v-live-record-playback.gif)
+
+합성 도로 영상을 로컬 RTSP로 전달해 실제 OPNX.V에서 라이브 표시·파일 녹화·타임라인 재생까지 검증했습니다. 별도 데모 DB·계정·저장소를 사용했으며, 12초 영상은 라이브에서 저장 영상 재생으로 전환하고 녹화 대기 시간은 생략했습니다. 데스크톱 대신 앱 시각 트리와 영상 캡처 API로 촬영했습니다. SDK 샘플과 구분되는 제품 데모이며 설치본이나 공개 릴리스가 아닙니다.
 
 ## 실시간 영상 시스템을 위한 통합 기반
 
@@ -136,6 +148,23 @@ TCP와 SharedMemory의 `SendOwnedDataAsync`는 `IMemoryOwner<byte>` 버퍼를 �
 Windows 공통 API에는 작업표시줄 Application ID와 창 알림을 위한 `Win32` Helper도 포함됩니다.
 
 ## 실시간 Streaming
+
+### 실제 샘플: RTSP에서 브라우저와 WPF까지
+
+![동일 합성 영상을 내장 뷰어와 별도 브라우저에서 재생하는 WebRTC 샘플](https://raw.githubusercontent.com/OPNXLabs/opnx-lib/master/docs/images/webrtc-open-default-browser.gif)
+
+합성 도로 영상 → 로컬 RTSP → 실제 WebRTC 재생 경로입니다. 내장 WebView2와 같은 PC의 별도 Chrome 창을 보여줍니다. [WebRTC 샘플 소스](https://github.com/OPNXLabs/opnx-samples/tree/master/src/OPNX.Samples.WebRtcViewer).
+
+<details>
+<summary>RTSP → FFmpeg → WPF 샘플 보기</summary>
+
+![합성 도로 영상을 디코딩해 WPF에 표시하는 RTSP 샘플](https://raw.githubusercontent.com/OPNXLabs/opnx-lib/master/docs/images/rtsp-viewer.gif)
+
+[RTSP 샘플 소스](https://github.com/OPNXLabs/opnx-samples/tree/master/src/OPNX.Samples.RtspViewer). 합성 입력을 실제 로컬 RTSP로 전달하고 디코딩했습니다.
+
+</details>
+
+현재 로컬 SDK·샘플로 검증한 영상입니다. 공개 저장소와 선택한 NuGet 버전의 API·기능은 다를 수 있으므로 [샘플 빌드 안내](https://github.com/OPNXLabs/opnx-samples)를 확인하세요. 공개 패키지로 동일하게 실행된다는 보장은 아닙니다.
 
 `OPNX.Lib.Streaming`은 RTSP/RTP 기반 영상 전송과 WebRTC Adapter를 위한 구성요소를 제공합니다. 완성된 VMS 제품 동작을 강제하지 않고 Client, Server, Session, Transport와 Payload 처리 요소를 조합해 Live, Recording 및 Playback 경로를 구성하는 방식입니다.
 
@@ -329,9 +358,11 @@ dotnet pack .\src\OPNX.Lib\OPNX.Lib.csproj -c Release -p:Platform=x64 -p:Preview
 
 게시 전에는 출력 디렉터리를 로컬 NuGet Source로 추가하고 소비 애플리케이션이 해당 패키지의 정확한 버전을 사용하도록 Restore·Build합니다. OPNX.UI.WPF는 PackageReference 모드로 검증해야 하며, Lib 소스를 직접 참조하는 Dev 솔루션만으로는 패키지를 검증할 수 없습니다. Media·WebRTC 기능 실행 시에는 네이티브 런타임 요구사항도 확인합니다. 패키지에 포함되는 문서를 수정했다면 변경된 파일이 반영되도록 패키지를 다시 생성해야 합니다.
 
+README 이미지는 동일 문서를 NuGet 패키지에 포함할 수 있도록 공개 GitHub 절대 URL을 사용합니다. 참조한 이미지와 README를 함께 커밋·푸시하고 각 공개 이미지 URL을 확인한 뒤, 게시 전에 NuGet Gallery에서 패키지 README 미리보기를 확인하세요. 새 이미지는 푸시 전까지 해당 URL에서 사용할 수 없으며 Gallery 표시는 아직 검증하지 않았습니다.
+
 ## 소스와 배포 패키지의 기능 범위
 
-이 README의 기능 설명은 현재 저장소 소스를 기준으로 합니다. 이미 게시된 Preview NuGet 패키지는 이전 API와 의존성을 포함할 수 있습니다. 패키지 설치 시 선택한 버전의 릴리스와 의존성을 확인하세요. 공개 Samples는 재현 가능한 실행을 위해 OPNX.Lib `0.1.0-preview.20261119.1`과 OPNX.UI.WPF `0.1.0-preview.20261201.5`을 사용합니다. `2DMap`처럼 개별 프로젝트에서 패키지 버전을 재정의할 수 있습니다. 현재 기준 버전은 Samples의 [Directory.Build.props](https://github.com/OPNXLabs/opnx-samples/blob/master/Directory.Build.props)를 확인하세요. 최신 소스 기능 전체를 보여주는 샘플 모음은 아닙니다.
+이 문서의 기능은 현재 저장소 소스를 기준으로 하며 공개 NuGet의 API·의존성은 버전별로 다를 수 있습니다. 샘플의 기본 핀은 [Directory.Build.props](https://github.com/OPNXLabs/opnx-samples/blob/master/Directory.Build.props)에서 확인하세요. 기본 핀의 존재가 공개 피드 복원이나 최신 기능 실행 검증을 의미하지는 않습니다. 현재 소스 모드와 실제 게시 패키지 모드는 별도로 검증해야 하며 샘플이 SDK 전체 기능을 보여주지는 않습니다.
 
 ## 샘플 및 문서
 
@@ -362,12 +393,15 @@ dotnet pack .\src\OPNX.Lib\OPNX.Lib.csproj -c Release -p:Platform=x64 -p:Preview
 
 ## 라이선스 및 지원
 
-자체 제품 개발을 위한 SDK 라이선스, 기술 지원, 장비 연동, 공동 개발 및 OEM 공급을 상담할 수 있습니다. 사용·배포 권한과 개발 결과물, 지원 범위는 별도 계약으로 정합니다. OEM 프로젝트의 소스 제공과 수정 권한도 개별 계약으로 정하며, OPNX.V 제품 정보와 공급 방식은 별도로 안내할 예정입니다.
+기존 시스템에 필요한 영상 연동, 범위를 정한 유료 PoC, 맞춤 개발, OEM 공급 또는 공동개발을 상담할 수 있습니다. 개발 결과물, 사용·배포 허가, 소스 제공·수정 권한과 지원 범위는 별도 서면 합의로 정합니다. 문의나 PoC 상담 자체가 이러한 권한을 부여하지는 않습니다.
 
-OPNX.Lib는 source-available이지만 permissive 오픈 소스 라이선스가 아닙니다. 상업적 사용, 재배포, OEM 통합 또는 상용 제품 포함에는 OPNX의 사전 서면 허가가 필요합니다. [License.txt](https://github.com/OPNXLabs/opnx-lib/blob/master/License.txt), [License.ko.txt](https://github.com/OPNXLabs/opnx-lib/blob/master/License.ko.txt), [THIRD-PARTY-NOTICES.md](https://github.com/OPNXLabs/opnx-lib/blob/master/THIRD-PARTY-NOTICES.md)를 확인하십시오.
+- 공식 홈페이지: [OPNX](https://www.opnx.kr/)
+- 프로젝트 문의: **opnx@opnx.kr**
 
-- 웹사이트: [https://www.opnx.kr/](https://www.opnx.kr/)
-- 문의: `opnx@opnx.kr`
+공개된 OPNX 코드는 source-available이며 오픈소스 라이선스가 아닙니다. 공개 라이선스 조건 안에서 학습·평가·연구·테스트·비상업적 사용과 상업 조직의 내부 비운영 평가·PoC·기술 검토를 허용합니다. 운영·고객 대상 사용·수익 창출 사용·재배포·서브라이선스·상업 제품 또는 서비스 포함을 허용하지는 않습니다. 상업적 사용과 재배포에는 사전 서면 허가가 필요합니다. 최종 조건은 영문 라이선스가 우선하며 의존성과 제3자 고지는 별도로 적용됩니다.
+
+[License.txt](https://github.com/OPNXLabs/opnx-lib/blob/master/License.txt) · [License.ko.txt](https://github.com/OPNXLabs/opnx-lib/blob/master/License.ko.txt) · [THIRD-PARTY-NOTICES.md](https://github.com/OPNXLabs/opnx-lib/blob/master/THIRD-PARTY-NOTICES.md)
+
 - 보안: [SECURITY.ko.md](https://github.com/OPNXLabs/opnx-lib/blob/master/SECURITY.ko.md)
 - 기여: [CONTRIBUTING.ko.md](https://github.com/OPNXLabs/opnx-lib/blob/master/CONTRIBUTING.ko.md)
 

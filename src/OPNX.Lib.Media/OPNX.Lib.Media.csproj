@@ -13,8 +13,8 @@
 
   <ItemGroup>
     <PackageReference Include="FFmpeg.AutoGen" Version="9.0.1.1" />
-    <PackageReference Include="OpenCvSharp4" Version="4.13.0.20261107" />
-    <PackageReference Include="SkiaSharp" Version="4.157.0" />
+    <PackageReference Include="OpenCvSharp4" Version="4.14.0.20261127" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -22,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Update="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />
+    <PackageReference Update="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
   </ItemGroup>
 
 </Project>

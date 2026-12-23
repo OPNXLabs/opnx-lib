@@ -22,7 +22,7 @@ The following versions describe current repository source. Previously published 
 ## ZstdSharp.Port
 
 - Component: `ZstdSharp.Port`
-- Version: `0.8.8`
+- Version: `0.9.1`
 - Project: [https://www.nuget.org/packages/ZstdSharp.Port](https://www.nuget.org/packages/ZstdSharp.Port)
 - License: `MIT`
 - Used by: `OPNX.Lib.Common`
@@ -78,7 +78,7 @@ The full license text is provided in:
 ## OpenCvSharp4
 
 - Component: `OpenCvSharp4`
-- Version: `4.13.0.20261107`
+- Version: `4.14.0.20261127`
 - Project: [https://www.nuget.org/packages/OpenCvSharp4](https://www.nuget.org/packages/OpenCvSharp4)
 - License: `Apache-2.0`
 - Used by: `OPNX.Lib.Media`
@@ -91,7 +91,7 @@ The full license text is provided in:
 ## SkiaSharp
 
 - Component: `SkiaSharp`
-- Version: `4.157.0`
+- Version: `4.159.0`
 - Project: [https://www.nuget.org/packages/SkiaSharp](https://www.nuget.org/packages/SkiaSharp)
 - License: `MIT`
 - Used by: `OPNX.Lib.Media`
@@ -146,7 +146,7 @@ The following components are used directly or transitively. Exact resolved versi
 
 - Components:
   - `Microsoft.Extensions.DependencyInjection.Abstractions` (resolved transitively; consult the selected target's assets file)
-  - `Microsoft.Extensions.Logging.Abstractions` (`11.0.0`, updated from the common `10.0.0` reference)
+  - `Microsoft.Extensions.Logging.Abstractions` (`11.0.1`, updated from the common `10.0.0` reference)
 - Project: [https://dot.net/](https://dot.net/)
 - License: `MIT`
 - Usage: logging and dependency-injection abstractions used directly or transitively by OPNX.Lib components
@@ -162,8 +162,8 @@ The full license text is provided in:
 ## SkiaSharp Native Assets
 
 - Components:
-  - `SkiaSharp.NativeAssets.Win32` (`4.157.0`)
-  - `SkiaSharp.NativeAssets.macOS` (`4.157.0`)
+  - `SkiaSharp.NativeAssets.Win32` (`4.159.0`)
+  - `SkiaSharp.NativeAssets.macOS` (`4.159.0`)
 - License: `MIT`
 - Usage: native asset packages referenced transitively by `SkiaSharp`
 

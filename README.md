@@ -6,6 +6,12 @@
 
 Build on RTSP/ONVIF device integration, media decoding and encoding, RTSP/WebRTC streaming, networking and IPC, data management, and system monitoring. Use these foundations to develop your own VMS, video gateway, or video integration for an existing system.
 
+**Build on OPNX. Focus on your domain.**
+
+Build video solutions for your industry with your C#/.NET skills, even with limited video experience. Use public source code, NuGet packages and runnable samples with your preferred coding AI to build on reusable OPNX foundations and focus on your business logic.
+
+Use the external coding AI tools you prefer; OPNX does not include an AI coding assistant.
+
 [Developer quick start](#start-here) · [Discuss a project](#video-integration-and-custom-development)
 
 ![OPNX.V multi-channel monitoring built on the OPNX SDKs](https://raw.githubusercontent.com/OPNXLabs/opnx-lib/master/docs/images/opnx-v-live-monitoring.png)
@@ -22,6 +28,20 @@ Representative multi-channel OPNX.V screen built on OPNX.Lib and OPNX.UI. The pr
 | Networking, IPC and data management | Distributed-service communication and device/configuration data handling |
 | System monitoring | Resource collection and operational dashboard integration |
 
+### Application Scenarios
+
+| Domain | Features you can develop |
+| --- | --- |
+| VMS/NVR | Camera connectivity and control, multi-channel live views, recording/event navigation and video review workflows |
+| AI video security | Frame-to-inference pipelines, object overlays, detection-event views and alarm workflows |
+| Parking and access | Lane and entrance video, recognition-event displays and device-linked entry/exit workflows |
+| Traffic and road safety | Road-camera views, sensor/weather event displays and location-based video review |
+| Smart factories and machine vision | Frame conversion, inspection/inference integration and equipment-status video dashboards |
+| RTSP–WebRTC | RTSP video relays and browser viewing interfaces |
+| IoT monitoring and maps | Floor-plan device placement, sensor/status displays and event-linked video views |
+
+These are development possibilities, not completed SDK products or built-in AI capabilities. Each project supplies the required backends, business logic, external device/AI model integrations and field validation; check generated code against the selected package APIs. OPNX.UI provides presentation and interaction, while OPNX.Lib supplies video, communication and data foundations. OPNX.V's private product implementation and operational technology are not included.
+
 ## Components And Project Scope
 
 | Component | Role |
@@ -29,9 +49,9 @@ Representative multi-channel OPNX.V screen built on OPNX.Lib and OPNX.UI. The pr
 | [OPNX.Lib](https://github.com/OPNXLabs/opnx-lib) | C#/.NET video pipelines, streaming, networking and data infrastructure |
 | [OPNX.UI](https://github.com/OPNXLabs/opnx-ui) | Windows WPF controls for monitoring and video review |
 | [OPNX Samples](https://github.com/OPNXLabs/opnx-samples) | Runnable entry points for evaluating individual SDK capabilities |
-| OPNX.V | A private VMS application and project foundation under development |
+| OPNX.V | A closed-source distributed VMS/NVR product with its core v1.0 functionality implemented, demonstrating the practical application of OPNX SDK |
 
-The initial OPNX.V configuration is scoped to the first customer's requirements. Its source remains private. Public availability, pricing, advertising model and release dates are not committed here.
+The core functionality of OPNX.V 1.0 has been implemented. License management, installation packaging, deployment, and field validation are currently being prepared. Initial product configurations and commercialization plans will be refined based on customer requirements and deployment environments. Its source remains private; public availability, pricing, advertising model and release dates are not committed here.
 
 ## OPNX.V Product Demonstration
 
